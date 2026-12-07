@@ -23,6 +23,7 @@ function createAuth(config,fetcher=fetch){
  async function verify(token,id,code){if(!UUID.test(id)||!/^\d{6}$/.test(code))throw Error('Invalid factor or code');const challenge=await json('/auth/v1/factors/'+id+'/challenge',token,{});if(!UUID.test(challenge.id))throw Error('Invalid challenge');return acceptedToken(await json('/auth/v1/factors/'+id+'/verify',token,{challenge_id:challenge.id,code}));}
  async function logout(token){if(claims(token))await request('/auth/v1/logout?scope=local',token,{});}
  async function activeProducts(token){if(!claims(token))return [];const rows=await json('/rest/v1/entitlements?select=status,starts_at,expires_at,catalog_products!inner(slug,active)',token);if(!Array.isArray(rows))throw Error('Invalid entitlement response');const now=Date.now();return [...new Set(rows.filter(r=>r.status==='active'&&Date.parse(r.starts_at)<=now&&(r.expires_at===null||Date.parse(r.expires_at)>now)&&r.catalog_products?.active===true&&typeof r.catalog_products.slug==='string').map(r=>r.catalog_products.slug))];}
- return {session,login,refresh,enroll,verify,logout,activeProducts};
+ async function catalog(token){if(!claims(token))throw Error('Invalid session');const rows=await json('/rest/v1/catalog_products?select=slug,name,active&active=eq.true&order=name.asc',token);if(!Array.isArray(rows)||rows.some(r=>typeof r.slug!=='string'||typeof r.name!=='string'||r.active!==true))throw Error('Invalid catalog response');return rows;}
+ return {session,login,refresh,enroll,verify,logout,activeProducts,catalog};
 }
 module.exports={createAuth,sessionCookie,clearCookie,parseCookie,validOrigin};

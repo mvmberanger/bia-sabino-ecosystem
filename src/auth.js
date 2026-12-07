@@ -16,11 +16,12 @@ function createAuth(config,fetcher=fetch){
  const rows=await json('/rest/v1/platform_admins?select=user_id&user_id=eq.'+user.id,token);if(!Array.isArray(rows))throw Error('Invalid role response');const admin=rows.some(x=>x.user_id===user.id);
  const factors=Array.isArray(user.factors)?user.factors.filter(f=>UUID.test(f.id)&&f.factor_type==='totp'&&f.status==='verified'):[];
  return {id:user.id,admin,factors,adminReady:admin&&c.aal==='aal2'&&factors.length>0};}
- function acceptedToken(data){if(!claims(data?.access_token))throw Error('Invalid session response');return data.access_token;}
+ function acceptedToken(data){if(!claims(data?.access_token)||typeof data.refresh_token!=='string'||!data.refresh_token)throw Error('Invalid session response');return {access_token:data.access_token,refresh_token:data.refresh_token};}
  async function login(email,password){if(typeof email!=='string'||email.length>254||!email.includes('@')||typeof password!=='string'||!password||password.length>1024)throw Error('Invalid credentials');return acceptedToken(await json('/auth/v1/token?grant_type=password',null,{email,password}));}
+ async function refresh(refresh_token){const r=await request('/auth/v1/token?grant_type=refresh_token',null,{refresh_token});if([400,401,403].includes(r.status))return null;if(!r.ok)throw Error('Refresh unavailable');return acceptedToken(await r.json());}
  async function enroll(token){return json('/auth/v1/factors',token,{factor_type:'totp'});}
  async function verify(token,id,code){if(!UUID.test(id)||!/^\d{6}$/.test(code))throw Error('Invalid factor or code');const challenge=await json('/auth/v1/factors/'+id+'/challenge',token,{});if(!UUID.test(challenge.id))throw Error('Invalid challenge');return acceptedToken(await json('/auth/v1/factors/'+id+'/verify',token,{challenge_id:challenge.id,code}));}
  async function logout(token){if(claims(token))await request('/auth/v1/logout?scope=local',token,{});}
- return {session,login,enroll,verify,logout};
+ return {session,login,refresh,enroll,verify,logout};
 }
 module.exports={createAuth,sessionCookie,clearCookie,parseCookie,validOrigin};

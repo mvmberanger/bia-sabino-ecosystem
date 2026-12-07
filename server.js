@@ -3,14 +3,16 @@ const fs = require('node:fs');
 const path = require('node:path');
 const {createAuth}=require('./src/auth');
 const {createAuthRoutes}=require('./src/auth-routes');
+const {createSessions}=require('./src/sessions');
 const origin=process.env.APP_ORIGIN;
-let auth=null;
+let auth=null,sessions=null;
 if(process.env.SUPABASE_URL && process.env.SUPABASE_PUBLISHABLE_KEY && origin){
  const parsed=new URL(origin);
  if(parsed.protocol!=='https:'||parsed.origin!==origin)throw Error('APP_ORIGIN must be an HTTPS origin without trailing slash');
  auth=createAuth({url:process.env.SUPABASE_URL,key:process.env.SUPABASE_PUBLISHABLE_KEY,origin});
+ sessions=createSessions(auth,process.env.SESSION_SECRET);
 }
-const handleAuth=createAuthRoutes({origin,auth});
+const handleAuth=createAuthRoutes({origin,auth,sessions});
 const files = new Map([['/',['index.html','text/html; charset=utf-8']],['/index.html',['index.html','text/html; charset=utf-8']],['/assets/logo.webp',['assets/logo.webp','image/webp']],['/assets/bia.webp',['assets/bia.webp','image/webp']],['/favicon.ico',['assets/logo.webp','image/webp']]]);
 const server = http.createServer(async(req,res)=>{
  const url = new URL(req.url,'http://localhost');

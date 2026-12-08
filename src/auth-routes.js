@@ -7,8 +7,9 @@ const {officialAdmin}=require('./official-recipes-views');
 const {salesBody}=require('./cakto-reconcile-views');
 const {marketingAdmin,marketingPage}=require('./marketing-views');
 const {renderCatalogEditor}=require('./catalog-export');
+const {renderFinance}=require('./pro-finance-views');
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const routes=new Set(['/login','/aluno','/admin','/mfa','/mfa/enroll','/mfa/verify','/logout','/academy','/pro','/pro/marketing','/pro/cardapio','/primeiro-acesso','/recuperar','/nova-senha']);
+const routes=new Set(['/login','/aluno','/admin','/mfa','/mfa/enroll','/mfa/verify','/logout','/academy','/pro','/pro/marketing','/pro/cardapio','/pro/financeiro','/pro/agenda','/primeiro-acesso','/recuperar','/nova-senha']);
 const style='*{box-sizing:border-box}body{margin:0;background:#f8f2e9;color:#39251f;font:16px/1.5 system-ui;min-height:100vh;display:grid;place-items:center;padding:24px}main{width:min(100%,460px);background:#fffdf9;border:1px solid #e7d5bf;border-radius:22px;padding:32px;box-shadow:0 15px 55px #4a2b1610}h1{font:32px Georgia;margin:18px 0}small{letter-spacing:3px;color:#8b6330}label{display:block;margin-top:14px;font-weight:600}input,select,button{font:inherit;width:100%;padding:13px;border:1px solid #cfbaa2;border-radius:9px;margin-top:6px}button{background:#432b21;color:#fff;border:0;font-weight:700;cursor:pointer;margin-top:18px}a{color:#73501e}code{overflow-wrap:anywhere}nav{margin:18px 0}';
 function page(res,status,title,body){res.writeHead(status,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store','Content-Security-Policy':"default-src 'none'; style-src 'unsafe-inline'; img-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'",'X-Content-Type-Options':'nosniff','Referrer-Policy':'same-origin'});res.end('<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'+esc(title)+' | Bia Sabino</title><style>'+style+'</style><main><small>BIA SABINO · ACADEMY</small><h1>'+esc(title)+'</h1>'+body+'</main></html>');}
 function redirect(res,to,cookie){res.writeHead(303,{Location:to,'Cache-Control':'no-store',...(cookie?{'Set-Cookie':cookie}:{})});res.end();}
@@ -39,6 +40,17 @@ function createAuthRoutes({origin,auth,sessions,adminRead,adminAccess,academy,pr
  const current=await sessions.resume(req.headers.cookie);if(!current){redirect(res,'/login',clearCookie());return true;}
  if(current.cookie)res.setHeader('Set-Cookie',current.cookie);const s=current.identity;const token=current.state.access;
  if(path==='/aluno'&&req.method==='GET'){const products=await auth.activeProducts(token);const labels={'especial-de-natal':'Especial de Natal','confeitaria-pro':'Confeitaria PRO','ads-pro':'ADS PRO'};if(typeof auth.catalog==='function'){try{for(const p of await auth.catalog(token))labels[p.slug]=p.name;}catch{}}const active=products;let history='<p>Consulta de compras indisponível.</p>';try{const orders=await auth.myOrders(token);history=orders.length?'<ul>'+orders.map(o=>'<li><strong>'+esc(o.products.join(', ')||'Pedido '+o.order_id)+'</strong> · '+esc(({paid:'Pago',refunded:'Reembolsado',chargedback:'Contestado'})[o.status])+' · '+esc(new Intl.NumberFormat('pt-BR',{style:'currency',currency:o.currency}).format(Number(o.amount_minor)/100))+'</li>').join('')+'</ul>':'<p>Nenhuma compra Cakto registrada até o momento.</p>';}catch{}page(res,200,'Área do aluno','<p>Conta autenticada.</p><h2>Meus acessos</h2>'+(active.length?'<ul>'+active.map(k=>'<li>'+esc(Object.hasOwn(labels,k)?labels[k]:k)+'</li>').join('')+'</ul>':'<p>Nenhum produto ativo no momento.</p>')+'<p><a href="/academy">Acessar Bia Sabino Academy</a></p>'+(active.includes('confeitaria-pro')?'<p><a href="/pro">Acessar Confeitaria PRO</a></p>':'')+'<p>Os produtos e bônus liberados determinam quais aulas você pode assistir.</p><h2>Minhas compras</h2>'+history+(s.admin?'<a href="/admin">Painel administrativo</a>':'')+logout);return true;}
+ if(path==='/pro/financeiro'||path==='/pro/agenda'){
+  if(s.admin&&!s.adminReady){redirect(res,'/mfa');return true;}
+  if(!(await auth.activeProducts(token)).includes('confeitaria-pro')){page(res,403,'Acesso restrito','<p>Agenda e financeiro são exclusivos do Confeitaria PRO.</p><a href="/aluno">Meus produtos</a>');return true;}
+  const mode=path==='/pro/agenda'?'agenda':'financeiro';let data=null,message='',status=200;
+  try{const w=await pro.workspace(token);
+   if(req.method==='POST'){try{const f=await form(req,65536);if(f.get('action')!==(mode==='agenda'?'task':'cash'))throw Error('Invalid action');await pro.financeSave(token,w,f);redirect(res,path+'?saved=1');return true;}catch{message='Não foi possível confirmar a alteração. Confira a data, o saldo, a conta ou a encomenda antes de repetir.';status=400;}}
+   const params=new URL(req.url,'http://localhost').searchParams;data=await pro.financeLoad(token,w,{from:(params.get('from')||'').slice(0,10),to:(params.get('to')||'').slice(0,10)},mode);
+   if(!message&&params.get('saved')==='1')message='Registro confirmado.';
+  }catch{status=503;message=message||'Não foi possível carregar os registros.';}
+  renderFinance(res,data,mode,message,status);return true;
+ }
  if(path==='/pro/cardapio'){
   if(s.admin&&!s.adminReady){redirect(res,'/mfa');return true;}
   if(!(await auth.activeProducts(token)).includes('confeitaria-pro')){page(res,403,'Acesso restrito','<p>O editor de cardápios é exclusivo do Confeitaria PRO.</p><a href="/aluno">Meus produtos</a>');return true;}

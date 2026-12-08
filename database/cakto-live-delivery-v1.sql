@@ -19,6 +19,8 @@ create table public.cakto_live_jobs(
  external_product_id text not null check(external_product_id ~ '^[A-Za-z0-9_-]{1,120}$'),
  external_offer_id text not null check(external_offer_id ~ '^[A-Za-z0-9_-]{1,120}$'),
  offer_type text not null check(offer_type in ('main','orderbump','upsell','downsell')),
+ event text not null check(event in ('purchase_approved','refund','chargeback')),
+ terminal_seen boolean not null default false,
  state text not null default 'pending' check(state in ('pending','processing','done','review')),
  generation bigint not null default 1,
  attempts integer not null default 0,
@@ -44,9 +46,9 @@ begin
  if jsonb_typeof(p_events) is distinct from 'array' or jsonb_array_length(p_events) not between 1 and 50 then raise exception 'Invalid events'; end if;
  for x in select value from jsonb_array_elements(p_events) loop
   if x->>'event' not in ('purchase_approved','refund','chargeback') or x->>'event' is null then raise exception 'Invalid event'; end if;
-  insert into public.cakto_live_jobs(order_id,external_product_id,external_offer_id,offer_type)
-  values(x->>'order_id',x->>'external_product_id',x->>'external_offer_id',x->>'offer_type')
-  on conflict(order_id) do update set generation=public.cakto_live_jobs.generation+1,state='pending',attempts=0,
+  insert into public.cakto_live_jobs(order_id,external_product_id,external_offer_id,offer_type,event)
+  values(x->>'order_id',x->>'external_product_id',x->>'external_offer_id',x->>'offer_type',x->>'event')
+  on conflict(order_id) do update set event=excluded.event,generation=public.cakto_live_jobs.generation+1,state='pending',attempts=0,
    next_attempt_at=now(),lease_id=null,lease_until=null,outcome=null,updated_at=now()
   where public.cakto_live_jobs.external_product_id=excluded.external_product_id
    and public.cakto_live_jobs.external_offer_id=excluded.external_offer_id and public.cakto_live_jobs.offer_type=excluded.offer_type;
@@ -113,6 +115,8 @@ begin
    elsif o.status in ('refunded','chargedback') then result:='terminal_order';
    else result:='already_delivered'; end if;
   elsif st in ('refunded','chargedback') then result:='terminal_without_delivery';
+  elsif j.terminal_seen then result:='terminal_order';
+  elsif j.event in ('refund','chargeback') then result:='status_review';
   elsif p_api->>'payment_type' is distinct from 'unique' or p_api->>'special_payment' is distinct from 'false' then result:='special_payment_review';
   elsif email is null or char_length(email)>254 or email !~ '^[^[:space:]@]+@[^[:space:]@]+\.[^[:space:]@]+$' then result:='customer_review';
   elsif curr is null or curr not in ('BRL','USD','EUR') or coalesce(p_api->>'amount_minor','') !~ '^[0-9]{1,12}$' or p_api->>'paid_at' is null then result:='amount_review';
@@ -121,6 +125,7 @@ begin
    if paid_at>now()+interval '2 minutes' or amount<1 then result:='amount_review';
    else
     -- Freeze the approved rules and catalog rows while applying this order.
+    lock table public.cakto_live_rules in share mode;
     perform 1 from public.cakto_live_rules r join public.catalog_products p on p.id=r.product_id
      where r.external_product_id=j.external_product_id and r.external_offer_id=j.external_offer_id and r.enabled for share of r,p;
     if not found then result:='offer_not_approved';
@@ -146,7 +151,7 @@ begin
   end if;
  end if;
  update public.cakto_live_jobs set state=case when result in ('delivered','already_delivered','revoked','terminal_order','terminal_without_delivery') then 'done' else 'review' end,
-  outcome=result,lease_id=null,lease_until=null,updated_at=now() where order_id=j.order_id;
+  terminal_seen=terminal_seen or result in ('revoked','terminal_without_delivery','terminal_order'),outcome=result,lease_id=null,lease_until=null,updated_at=now() where order_id=j.order_id;
  return jsonb_build_object('result',result);
 end $$;
 

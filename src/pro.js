@@ -4,6 +4,7 @@ const {parseRecipe}=require('./official-recipes');
 const {parseOrder,parseCustomer,orderDemand}=require('./pro-orders');
 const {parseStock,availableStock}=require('./pro-stock');
 const {parseMaterial}=require('./marketing');
+const {parseCash,parseTask,summary,agenda,period}=require('./pro-finance');
 const TARGET='https://gntgpottpdtyrrytpaon.supabase.co';
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 function uuid(v){if(!UUID.test(v||''))throw Error('Invalid ID');return v;}
@@ -15,6 +16,18 @@ function createPro(config,fetcher=fetch){
  async function request(token,path,method='GET',data,prefer){if(typeof token!=='string'||!token)throw Error('Missing session');const headers={apikey:config.key,Authorization:'Bearer '+token,Accept:'application/json'};if(data!==undefined)headers['Content-Type']='application/json';if(prefer)headers.Prefer=prefer;const r=await fetcher(config.url+'/rest/v1/'+path,{method,headers,body:data===undefined?undefined:JSON.stringify(data),redirect:'error',signal:AbortSignal.timeout(10000)});if(!r.ok)throw Error('PRO request denied or unavailable');if(r.status===204)return null;return r.json();}
  async function marketingList(token,admin=false){if(admin&&await request(token,'rpc/admin_session_is_current','POST',{})!==true)throw Error('Admin session denied');const rows=await request(token,'marketing_materials?select=id,title,format,objective,occasion,headline,body,asset_url,published&order=occasion.asc,title.asc,id.asc&limit=500'+(admin?'':'&published=eq.true'));if(!Array.isArray(rows)||rows.length>=500)throw Error('Marketing library unavailable');return rows;}
  async function saveMaterial(token,f){if(await request(token,'rpc/admin_session_is_current','POST',{})!==true)throw Error('Admin session denied');const data=parseMaterial(f),id=f.get('id')||'';const rows=await request(token,'marketing_materials'+(id?'?id=eq.'+uuid(id):''),id?'PATCH':'POST',data,'return=representation');if(!Array.isArray(rows)||rows.length!==1)throw Error('Material not saved');return uuid(rows[0].id);}
+ async function financeLoad(token,w,q,mode){
+  const today=new Intl.DateTimeFormat('en-CA',{timeZone:'America/Sao_Paulo',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
+  const p=period(mode==='agenda'?{from:q.from||today.slice(0,8)+'01',to:q.to||today.slice(0,8)+String(new Date(Date.UTC(Number(today.slice(0,4)),Number(today.slice(5,7)),0)).getUTCDate()).padStart(2,'0')}:q,today);
+  const [customers,orders,bills,cash,tasks]=await Promise.all([list(token,'pro_customers',w,'name.asc,id.asc'),list(token,'pro_orders',w,'due_date.asc,id.asc'),list(token,'pro_finance_bills',w,'day.asc,id.asc'),list(token,'pro_cash_entries',w,'day.desc,id.asc'),list(token,'pro_agenda_tasks',w,'day.asc,id.asc')]);
+  return {customers,orders,bills,cash,tasks,period:p,summary:summary(orders,cash,bills,p.from,p.to),agenda:agenda(orders,tasks,p.from,p.to)};
+ }
+ async function financeSave(token,w,f){
+  if(f.get('action')==='cash'){const op=parseCash(f);if(await request(token,'rpc/pro_finance_apply','POST',{p_workspace:uuid(w),p_operation:op})!==op.id)throw Error('Finance operation unconfirmed');return;}
+  if(f.get('action')!=='task')throw Error('Invalid finance action');
+  const data=parseTask(f),id=f.get('id'),path='pro_agenda_tasks'+(id?'?workspace_id=eq.'+uuid(w)+'&id=eq.'+uuid(id):'');if(!id)data.workspace_id=uuid(w);
+  const rows=await request(token,path,id?'PATCH':'POST',data,'return=representation');if(!Array.isArray(rows)||rows.length!==1)throw Error('Task not confirmed');
+ }
  async function workspace(token){return uuid(await request(token,'rpc/pro_ensure_workspace','POST',{}));}
  async function list(token,table,w,sort){const rows=await request(token,table+'?workspace_id=eq.'+uuid(w)+'&order='+sort+'&limit=1000');if(!Array.isArray(rows)||rows.length>=1000)throw Error('Data limit reached');return rows;}
  async function officialList(token,admin=false){if(admin&&await request(token,'rpc/admin_session_is_current','POST',{})!==true)throw Error('Admin session denied');const rows=await request(token,'official_recipes?select=id,name,yield_qty,preparation,lesson_id,items,published&order=name.asc,id.asc&limit=500'+(admin?'':'&published=eq.true'));if(!Array.isArray(rows)||rows.length>=500)throw Error('Recipe library unavailable');return rows;}
@@ -40,6 +53,6 @@ function createPro(config,fetcher=fetch){
   else throw Error('Invalid action');
   const rows=await request(token,table+suffix,method,data,(a==='line'||a==='settings'?'resolution=merge-duplicates,':'')+'return=representation');if(!Array.isArray(rows)||rows.length!==1)throw Error('Change not confirmed');
  }
- return {workspace,load,mutate,officialList,saveOfficial,marketingList,saveMaterial};
+ return {workspace,load,mutate,officialList,saveOfficial,marketingList,saveMaterial,financeLoad,financeSave};
 }
 module.exports={createPro};

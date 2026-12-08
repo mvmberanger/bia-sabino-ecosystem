@@ -3,6 +3,7 @@ const {clearCookie,validOrigin}=require('./auth');
 const {adminPaths,renderAdmin}=require('./admin-dashboard');
 const {adminBody,studentPage}=require('./academy-views');
 const {renderPro}=require('./pro-views');
+const {proTab,actionTab,appShell,shellCSS}=require('./app-shell');
 const {officialAdmin}=require('./official-recipes-views');
 const {salesBody}=require('./cakto-reconcile-views');
 const {marketingAdmin,marketingPage}=require('./marketing-views');
@@ -82,13 +83,13 @@ function createAuthRoutes({origin,auth,sessions,adminRead,adminAccess,academy,pr
   if(s.admin&&!s.adminReady){redirect(res,'/mfa');return true;}
   const active=await auth.activeProducts(token);
   if(!active.includes('confeitaria-pro')){renderPro(res,null,'Seu acesso ao Confeitaria PRO não está ativo.',403);return true;}
-  let data=null,message='',status=200;
+  let data=null,message='',status=200,tab=proTab(new URL(req.url,'http://localhost').searchParams.get('tab'));
   try{const w=await pro.workspace(token);
-   if(req.method==='POST'){try{const f=await form(req,65536);await pro.mutate(token,w,f);redirect(res,'/pro?saved=1'+(f.get('action')==='customer'?'#clientes':f.get('action')==='save-order'?'#encomendas':f.get('action')==='stock'?'#estoque':''));return true;}catch{message='Não foi possível confirmar a alteração. Confira os campos e os vínculos da ficha antes de repetir.';status=400;}}
+   if(req.method==='POST'){try{const f=await form(req,65536);tab=actionTab(f.get('action'));await pro.mutate(token,w,f);redirect(res,'/pro?tab='+tab+'&saved=1');return true;}catch{message='Não foi possível confirmar a alteração. Confira os campos e os vínculos da ficha antes de repetir.';status=400;}}
    const q=new URL(req.url,'http://localhost').searchParams;data=await pro.load(token,w,{source:q.get('source')==='orders'?'orders':'manual',until:(q.get('until')||'').slice(0,10)});
    if(!message&&new URL(req.url,'http://localhost').searchParams.get('saved')==='1')message='Dados atualizados.';
   }catch{message=message||'Não foi possível carregar o Confeitaria PRO. Verifique a instalação do SQL e o acesso.';status=503;}
-  renderPro(res,data,message,status);return true;
+  renderPro(res,data,message,status,tab);return true;
  }
  if(path==='/academy'){
   if(s.admin&&!s.adminReady){redirect(res,'/mfa');return true;}

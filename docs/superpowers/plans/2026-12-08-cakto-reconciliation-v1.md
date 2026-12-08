@@ -1,0 +1,7 @@
+# Cakto reconciliation V1.6 — 2026-12-08
+Goal: prepare actual order reconciliation and explicit product-to-entitlement mapping, without enabling automatic fulfillment.
+1. Add public.cakto_product_mapping, composite key (external_product_id, product_id), enabled flag, RLS all operations require current admin MFA. Explicit grants, no anon or service-role writes necessary. No effect on current entitlements.
+2. Create src/cakto-reconcile.js with OAuth2 token caching (server-only CAKTO_CLIENT_ID and CAKTO_CLIENT_SECRET), GET /public_api/orders/{id}/, minimize returned order data; reject mismatched order IDs and unknown states. Require current database admin gate before any operation. Use caller JWT for mapping. No Cakto write calls.
+3. Add /admin/vendas, GET for mappings, POST for mapping or lookup with existing origin and session guard. Show actual order status, mapped products, and review indication; never create a user, record payment or grant/revoke automatically. Display no CPF, phone, card or address. No prices/IDs guessed.
+4. Verify mapping schema and mock tests; actual Cakto access and DB tests require owner configuration. Keep test webhook and checkout disabled for commerce. Do not reprocess test events as real sales.
+5. Next gate: live webhook receipt; account onboarding with verified email and transactional mail, independent entitlement sources, transactionally reconcile verified order state (out-of-order and duplicates), explicit product/offer/duration approval, manual overrides, purchase/refund tests before opening sales.

@@ -3,10 +3,10 @@
 Projeto exclusivo: gntgpottpdtyrrytpaon. Domínio: https://biasabino.mvbglobal.site.
 
 ## Configuração
-1. No Resend, utilize um domínio previamente verificado que pertença à operação. Se mvbglobal.site já estiver verificado, pode usar academy@mvbglobal.site.
+1. No Resend, utilize um domínio previamente verificado que pertença à operação. O subdomínio biasabino.mvbglobal.site está verificado; use academy@biasabino.mvbglobal.site.
 2. Crie uma chave exclusiva com permissão de envio para o domínio (quando disponível). Não copie credenciais para GitHub, chat, SQL ou HTML.
 3. No Supabase, Authentication > SMTP Settings: habilite SMTP personalizado, defina remetente Bia Sabino Academy, endereço autorizado, smtp.resend.com, porta 465 (TLS), usuário resend e a chave exclusiva como senha. Consulte as configurações exibidas no Resend antes de salvar.
-4. Authentication > URL Configuration: Site URL https://biasabino.mvbglobal.site. Não autorize curingas ou domínios desconhecidos. Mantenha as rotas de recuperação ainda desativadas até a implementação/homologação.
+4. Authentication > URL Configuration: Site URL https://biasabino.mvbglobal.site. Não autorize curingas ou domínios desconhecidos. Ative AUTH_RECOVERY_ENABLED=true apenas para homologar os novos modelos, com tráfego e vendas desligados.
 5. Mantenha confirmação de e-mail ativa. Não desative MFA administrativo. Não habilite cadastro público como solução para onboarding de compras.
 
 ## Identidade dos e-mails
@@ -34,3 +34,8 @@ Referências:
 - https://resend.com/docs/send-with-smtp
 
 Estado: configuração manual e modelos textuais preparados; nenhum SMTP configurado por este agente, nenhum e-mail enviado e nenhuma recuperação ativada.
+
+## V1.7B — instalação dos modelos de convite e recuperação
+No Supabase > Authentication > Email Templates, selecione Invite user e copie o HTML completo de docs/email-templates/invite.html. Assunto: Bem-vinda à Bia Sabino Academy — crie sua senha.
+Selecione Reset password e copie o HTML completo de docs/email-templates/recovery.html. Assunto: Recupere seu acesso à Bia Sabino Academy.
+Preserve {{ .Token }} e {{ .SiteURL }}. Desabilite rastreamento de cliques nos e-mails de autenticação. Na Hostinger, configure AUTH_RECOVERY_ENABLED=true e redeploy main. Teste /primeiro-acesso e /recuperar com conta de aluno. Convites antigos não contêm código; envie novo convite a uma conta de teste ainda não cadastrada ou teste recuperação de conta existente. A rota não registra sessão automaticamente nem altera a recuperação administrativa. O prazo e número de dígitos do OTP devem corresponder à configuração Auth (seis dígitos). A limitação local de tentativas é por instância e complementa, mas não substitui, limites do Supabase. Nenhuma compra é processada automaticamente.

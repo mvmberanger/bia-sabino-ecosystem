@@ -72,7 +72,7 @@ function createAuthRoutes({origin,auth,sessions,adminRead,adminAccess,academy,pr
  if(path==='/admin/vendas'){
   if(!s.adminReady){redirect(res,'/mfa');return true;}
   let data={ready:!!reconciliation?.ready},message='';
-  try{if(req.method==='POST'){const f=await form(req);if(f.has('mapping_action')){await reconciliation.save(token,f);message='Vínculo atualizado. Nenhum acesso foi alterado.';}else{data.order=await reconciliation.lookup(token,f.get('order_id'));message='Consulta concluída. Nenhuma entrega foi executada.';}}
+  try{if(req.method==='POST'){const f=await form(req);if(f.get('inspect_offers')==='yes'){data.offers=await reconciliation.inspectOffers(token);message='Consulta de ofertas concluída. Nenhuma regra de entrega foi alterada.';}else if(f.has('mapping_action')){await reconciliation.save(token,f);message='Vínculo atualizado. Nenhum acesso foi alterado.';}else{data.order=await reconciliation.lookup(token,f.get('order_id'));message='Consulta concluída. Nenhuma entrega foi executada.';}}
   }catch{message='Não foi possível confirmar a operação. Verifique a sessão, os identificadores e as credenciais antes de repetir.';}
   try{data.mappings=await reconciliation.mappings(token);data.products=await academy.products(token);}catch{message=message||'Não foi possível carregar os vínculos.';}
   try{data.jobs=await adminRead.liveJobs(token);}catch{}

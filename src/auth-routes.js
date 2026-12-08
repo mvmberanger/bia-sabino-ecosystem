@@ -44,13 +44,15 @@ function createAuthRoutes({origin,auth,sessions,adminRead,adminAccess,academy}){
  if(path==='/admin/permissoes'){
   if(!s.adminReady){redirect(res,'/mfa');return true;}
   if(req.method==='GET'){renderAdmin(res,path,null);return true;}
-  let snapshot=null,message='';
+  let snapshot=null,purchases=null,message='';
   try{
    const f=await form(req);const id=f.get('user_id');
    if(f.has('action')){const result=await adminAccess.change(token,f);message=result==='changed'?'Permissão atualizada e registrada na auditoria.':'Nenhuma alteração necessária.';}
    snapshot=await adminAccess.snapshot(token,id);
+   if(f.get('purchase_record')==='yes'&&!f.has('action')){await academy.recordPurchase(token,f);message='Compra manual registrada. A liberação de acesso é independente.';}
+   try{purchases=await academy.purchases(token,id);}catch{}
   }catch{message=message?message+' Não foi possível recarregar a consulta.':'Não foi possível confirmar a operação. Verifique a conta, a sessão, a validade informada e a instalação do SQL; consulte novamente antes de repetir.';}
-  renderAdmin(res,path,null,{snapshot,message});return true;
+  renderAdmin(res,path,null,{snapshot,message,purchases});return true;
  }
  if(adminPaths.has(path)&&req.method==='GET'){if(!s.adminReady){redirect(res,'/mfa');return true;}if(path==='/admin/alunos'||path==='/admin/auditoria'){let detail=null;const raw=new URL(req.url,'http://localhost').searchParams.get('page')||'1';const n=/^[1-9][0-9]{0,4}$/.test(raw)&&Number(raw)<=10000?Number(raw):1;try{detail=path==='/admin/alunos'?await adminRead.accounts(token,n):await adminRead.audit(token);}catch{}renderAdmin(res,path,null,detail,n);return true;}let products=null;try{products=await auth.catalog(token);}catch{}renderAdmin(res,path,products);return true;}
  if(path==='/mfa'&&req.method==='GET'){if(s.adminReady){redirect(res,'/admin');return true;}page(res,200,'Proteja seu acesso',s.factors.length?'<p>Informe o código do seu aplicativo autenticador.</p>'+s.factors.map(f=>verifyForm(f.id)).join(''):'<p>Configure um aplicativo autenticador TOTP antes de acessar o ADMIN.</p><form method="post" action="/mfa/enroll"><button>Configurar autenticação em dois fatores</button></form>');return true;}

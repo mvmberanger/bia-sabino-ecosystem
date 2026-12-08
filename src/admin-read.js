@@ -27,6 +27,7 @@ function createAdminRead(config,fetcher=fetch){
  async function audit(token){await gate(token);const rows=await request('/rest/v1/admin_audit_log?select=actor_id,action,target_user_id,target_product_id,created_at&order=created_at.desc&limit=50',{token});if(!Array.isArray(rows)||rows.length>50)throw Error('Invalid audit response');return rows;}
  async function caktoEvents(token){await gate(token);const rows=await request('/rest/v1/cakto_test_events?select=order_id,event,status,external_product_id,external_offer_id,offer_type,received_at&order=received_at.desc&limit=50',{token});if(!Array.isArray(rows)||rows.length>50)throw Error('Invalid event response');return rows;}
  async function liveJobs(token){await gate(token);const rows=await request('/rest/v1/cakto_live_jobs?select=order_id,external_product_id,external_offer_id,event,state,attempts,outcome,updated_at&order=updated_at.desc&limit=50',{token});if(!Array.isArray(rows)||rows.length>50)throw Error('Invalid queue response');return rows;}
- return {accounts,audit,caktoEvents,liveJobs};
+ async function liveRules(token){await gate(token);const rows=await request('/rest/v1/cakto_live_rules?select=external_product_id,external_offer_id,currency,minimum_minor,duration_days,enabled,catalog_products(slug,name,active)&order=external_offer_id.asc,product_id.asc&limit=500',{token});if(!Array.isArray(rows)||rows.length>=500)throw Error('Invalid delivery rules response');return rows;}
+ return {accounts,audit,caktoEvents,liveJobs,liveRules};
 }
 module.exports={createAdminRead};

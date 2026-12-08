@@ -3,6 +3,7 @@ const {clearCookie,validOrigin}=require('./auth');
 const {adminPaths,renderAdmin}=require('./admin-dashboard');
 const {adminBody,studentPage}=require('./academy-views');
 const {renderPro}=require('./pro-views');
+const {officialAdmin}=require('./official-recipes-views');
 const {salesBody}=require('./cakto-reconcile-views');
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const routes=new Set(['/login','/aluno','/admin','/mfa','/mfa/enroll','/mfa/verify','/logout','/academy','/pro','/primeiro-acesso','/recuperar','/nova-senha']);
@@ -12,7 +13,7 @@ function redirect(res,to,cookie){res.writeHead(303,{Location:to,'Cache-Control':
 function login(res,status=200,msg='',enabled=false){page(res,status,'Bem-vinda à sua cozinha',esc(msg)+'<p>Entre com o e-mail e a senha da sua conta.</p><form method="post" action="/login"><label>E-mail<input type="email" name="email" autocomplete="username" required maxlength="254"></label><label>Senha<input type="password" name="password" autocomplete="current-password" required maxlength="1024"></label><button>Entrar</button></form>'+(enabled?'<nav><a href="/primeiro-acesso">Primeiro acesso</a> · <a href="/recuperar">Esqueci minha senha</a></nav>':'')+'<nav><a href="/">Voltar ao início</a></nav>');}
 const logout='<form method="post" action="/logout"><button>Sair</button></form>';
 function verifyForm(id){return '<form method="post" action="/mfa/verify"><input type="hidden" name="factor" value="'+esc(id)+'"><label>Código de 6 dígitos<input name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required></label><button>Confirmar código</button></form>';}
-async function form(req){if(!/^application\/x-www-form-urlencoded(?:;|$)/i.test(req.headers['content-type']||''))throw Error('invalid form');let total=0;const chunks=[];for await(const chunk of req){total+=chunk.length;if(total>8192)throw Error('form too large');chunks.push(chunk);}return new URLSearchParams(Buffer.concat(chunks).toString('utf8'));}
+async function form(req,max=8192){if(!/^application\/x-www-form-urlencoded(?:;|$)/i.test(req.headers['content-type']||''))throw Error('invalid form');let total=0;const chunks=[];for await(const chunk of req){total+=chunk.length;if(total>max)throw Error('form too large');chunks.push(chunk);}return new URLSearchParams(Buffer.concat(chunks).toString('utf8'));}
 function createAuthRoutes({origin,auth,sessions,adminRead,adminAccess,academy,pro,reconciliation,recovery}){return async(req,res,path)=>{if(!routes.has(path)&&!adminPaths.has(path))return false;try{
  if(!auth||!origin||!sessions){page(res,503,'Acesso em preparação','A integração ainda não está configurada.');return true;}
  if(!['GET','POST'].includes(req.method)){page(res,405,'Método não permitido','');return true;}
@@ -52,7 +53,8 @@ function createAuthRoutes({origin,auth,sessions,adminRead,adminAccess,academy,pr
   if(s.admin&&!s.adminReady){redirect(res,'/mfa');return true;}
   let rows=null,completed=[],message='';
   try{if(req.method==='POST'){const f=await form(req);await academy.complete(token,f);message='Aula marcada como concluída.';}rows=await academy.list(token);completed=await academy.progress(token);}catch{message=message||'Não foi possível confirmar a operação. Verifique seu acesso e tente novamente.';}
-  studentPage(res,rows,completed,message,new URL(req.url,'http://localhost').searchParams.get('lesson')||'');return true;
+  let official=[];try{official=await pro.officialList(token);}catch{}
+  studentPage(res,rows,completed,message,new URL(req.url,'http://localhost').searchParams.get('lesson')||'',official);return true;
  }
  if(!s.admin){page(res,403,'Acesso restrito','Esta área é exclusiva da administração.'+logout);return true;}
  if(['/admin/academy','/admin/catalogo','/admin/alunos/novo'].includes(path)){
@@ -68,6 +70,13 @@ function createAuthRoutes({origin,auth,sessions,adminRead,adminAccess,academy,pr
    if(path==='/admin/catalogo')data.products=await academy.products(token);
   }catch{message=message?message+' Não foi possível atualizar a lista.':'Não foi possível confirmar a operação. Verifique os campos, a sessão e a instalação do SQL antes de repetir.';}
   renderAdmin(res,path,null,null,1,adminBody(path,data,message));return true;
+ }
+ if(path==='/admin/receitas'){
+  if(!s.adminReady){redirect(res,'/mfa');return true;}
+  let data={},message='';
+  try{if(req.method==='POST'){await pro.saveOfficial(token,await form(req,65536));redirect(res,'/admin/receitas?saved=1');return true;}if(new URL(req.url,'http://localhost').searchParams.get('saved')==='1')message='Receita salva.';}catch{message='Não foi possível salvar. Confira o formato dos ingredientes, rendimento e sessão.';}
+  try{data.rows=await pro.officialList(token,true);data.lessons=await academy.list(token,true);}catch{message=message||'Não foi possível carregar o catálogo.';}
+  renderAdmin(res,path,null,null,1,officialAdmin(data,message));return true;
  }
  if(path==='/admin/vendas'){
   if(!s.adminReady){redirect(res,'/mfa');return true;}

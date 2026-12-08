@@ -1,0 +1,4 @@
+const test=require('node:test');const assert=require('node:assert/strict');const {offerPage}=require('../src/sales-preview');
+function page(enabled){let body,headers;offerPage({method:'GET'},{writeHead(s,h){assert.equal(s,200);headers=h},end(s){body=s}},enabled);return {body,headers};}
+test('two approved lifetime plans without active checkout by default',()=>{const {body,headers}=page();assert.match(body,/R\$ 67,00/);assert.match(body,/R\$ 127,00/);assert.match(body,/Acesso vitalício/);assert.doesNotMatch(body,/href="https:\/\/pay\.cakto\.com\.br/);assert.equal(headers['X-Robots-Tag'],'noindex, nofollow');});
+test('explicit checkout activation routes each approved plan to its own checkout',()=>{const {body}=page(true);assert.match(body,/href="https:\/\/pay\.cakto\.com\.br\/mmojb8o_1401039"/);assert.match(body,/href="https:\/\/pay\.cakto\.com\.br\/i86p27r_1432222"/);assert.doesNotMatch(body,/Inscrições ainda não abertas/);});

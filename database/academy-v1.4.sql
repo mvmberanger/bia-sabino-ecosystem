@@ -64,14 +64,14 @@ using(user_id=(select auth.uid()) and exists(select 1 from public.academy_lesson
 -- Catalog changes from authenticated administrators are audited in the same transaction.
 create function bia_admin_private.audit_catalog_change()
 returns trigger language plpgsql security definer set search_path=''
-as $
+as $$
 begin
  if auth.uid() is not null and bia_admin_private.session_is_current() then
   insert into public.admin_audit_log(actor_id,action,target_product_id)
   values(auth.uid(),'edit_product',new.id);
  end if;
  return new;
-end $;
+end $$;
 revoke all on function bia_admin_private.audit_catalog_change() from public,anon,authenticated;
 create trigger catalog_admin_audit after insert or update on public.catalog_products
 for each row execute function bia_admin_private.audit_catalog_change();
@@ -83,7 +83,7 @@ create table public.manual_purchase_records(
  product_id uuid not null references public.catalog_products(id) on delete restrict,
  external_reference text not null check(char_length(external_reference) between 1 and 120),
  amount_minor bigint not null check(amount_minor between 0 and 99999999999),
- currency text not null default 'BRL' check(currency ~ '^[A-Z]{3}),
+ currency text not null default 'BRL' check(currency in ('BRL','USD','EUR')),
  recorded_by uuid not null default auth.uid(),
  recorded_at timestamptz not null default now(),
  unique(product_id,external_reference)

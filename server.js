@@ -8,6 +8,9 @@ const {createAdminRead}=require('./src/admin-read');
 const {createAdminAccess}=require('./src/admin-access');
 const {createAcademy}=require('./src/academy');
 const {createPro}=require('./src/pro');
+const {createCaktoTest}=require('./src/cakto-test');
+const {offerPage}=require('./src/sales-preview');
+const caktoTest=createCaktoTest({url:process.env.SUPABASE_URL,key:process.env.SUPABASE_SECRET_KEY,secret:process.env.CAKTO_WEBHOOK_SECRET});
 const origin=process.env.APP_ORIGIN;
 let auth=null,sessions=null,adminRead=null,adminAccess=null,academy=null,pro=null;
 if(process.env.SUPABASE_URL && process.env.SUPABASE_PUBLISHABLE_KEY && origin){
@@ -24,6 +27,8 @@ const handleAuth=createAuthRoutes({origin,auth,sessions,adminRead,adminAccess,ac
 const files = new Map([['/',['index.html','text/html; charset=utf-8']],['/index.html',['index.html','text/html; charset=utf-8']],['/assets/logo.webp',['assets/logo.webp','image/webp']],['/assets/bia.webp',['assets/bia.webp','image/webp']],['/favicon.ico',['assets/logo.webp','image/webp']]]);
 const server = http.createServer(async(req,res)=>{
  const url = new URL(req.url,'http://localhost');
+ if(url.pathname==='/oferta'){offerPage(req,res);return;}
+ if(url.pathname==='/webhooks/cakto'){await caktoTest(req,res);return;}
  if(await handleAuth(req,res,url.pathname))return;
  if(!['GET','HEAD'].includes(req.method)){res.writeHead(405,{'Allow':'GET, HEAD'});return res.end();}
  const entry=files.get(url.pathname);

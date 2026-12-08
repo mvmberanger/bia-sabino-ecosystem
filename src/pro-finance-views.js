@@ -1,4 +1,5 @@
 'use strict';
+const {appShell,shellCSS}=require('./app-shell');
 const {randomUUID}=require('node:crypto');
 const {statuses}=require('./pro-orders');
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -42,7 +43,7 @@ function agendaBody(d){
  const {period:p,customers,agenda:rows,tasks}=d,byCustomer=new Map(customers.map(c=>[c.id,c.name]));
  let html=calendar(d)+'<section class="panel"><h2>Agenda de entregas e tarefas</h2><p>Encomendas confirmadas, em produção, prontas e entregues são exibidas pela data prevista de entrega. Orçamentos e canceladas não entram na agenda.</p><details><summary>+ Nova tarefa / planejamento de produção</summary>'+taskForm({},p.today)+'</details>';
  let last='';
- for(const r of rows){if(r.day!==last){last=r.day;html+='<h3 id="dia-'+esc(last)+'">'+esc(last)+'</h3>';}if(r.kind==='task')html+='<details><summary>'+esc(r.title)+' · '+(r.done?'Concluída':'Pendente')+'</summary>'+taskForm(r,p.today)+'</details>';else html+='<div class="card">'+esc(byCustomer.get(r.customer_id)||'Cliente')+' · '+esc(statuses[r.status]||r.status)+' · '+money(r.total_minor)+'<br><a href="/pro#encomendas">Consultar encomendas</a></div>';}
+ for(const r of rows){if(r.day!==last){last=r.day;html+='<h3 id="dia-'+esc(last)+'">'+esc(last)+'</h3>';}if(r.kind==='task')html+='<details><summary>'+esc(r.title)+' · '+(r.done?'Concluída':'Pendente')+'</summary>'+taskForm(r,p.today)+'</details>';else html+='<div class="card">'+esc(byCustomer.get(r.customer_id)||'Cliente')+' · '+esc(statuses[r.status]||r.status)+' · '+money(r.total_minor)+'<br><a href="/pro?tab=encomendas">Consultar encomendas</a></div>';}
  if(!rows.length)html+='<p>Nenhum compromisso no período.</p>';
  return html+'</section>';
 }
@@ -51,6 +52,6 @@ function renderFinance(res,data,mode='financeiro',message='',status=200){
  let body='<h1>'+title+'</h1><nav><a class="button" href="/pro/agenda">Agenda</a><a class="button" href="/pro/financeiro">Financeiro</a></nav>'+(message?'<p class="notice" role="status">'+esc(message)+'</p>':'');
  if(data){const p=data.period;body+='<section class="panel"><form method="get" action="'+path+'"><div class="grid">'+inp('De','from',p.from,'date','required')+inp('Até','to',p.to,'date','required')+'</div><button>Aplicar período</button></form></section>'+(isAgenda?agendaBody(data):financeBody(data));}else body+='<p class="notice">Dados indisponíveis. Verifique a instalação do SQL V2.5, o período e sua sessão.</p>';
  res.writeHead(status,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store','Content-Security-Policy':"default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'",'Referrer-Policy':'same-origin','X-Content-Type-Options':'nosniff','X-Robots-Tag':'noindex, nofollow'});
- res.end('<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'+title+' | Confeitaria PRO</title><style>'+css+'</style></head><body><header>Bia Sabino · <a href="/pro">Voltar ao PRO</a></header><main>'+body+'</main></body></html>');
+ res.end('<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'+title+' | Confeitaria PRO</title><style>'+css+shellCSS+'</style></head><body>'+appShell(path,title,body)+'</body></html>');
 }
 module.exports={renderFinance,money};

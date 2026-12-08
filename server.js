@@ -30,7 +30,7 @@ if(process.env.SUPABASE_URL && process.env.SUPABASE_PUBLISHABLE_KEY && origin){
  adminRead=createAdminRead({url:process.env.SUPABASE_URL,key:process.env.SUPABASE_PUBLISHABLE_KEY,secret:process.env.SUPABASE_SECRET_KEY});
 }
 const handleAuth=createAuthRoutes({origin,auth,sessions,adminRead,adminAccess,academy,pro,reconciliation,recovery});
-const files = new Map([['/',['index.html','text/html; charset=utf-8']],['/index.html',['index.html','text/html; charset=utf-8']],['/assets/logo.webp',['assets/logo.webp','image/webp']],['/assets/bia.webp',['assets/bia.webp','image/webp']],['/favicon.ico',['assets/logo.webp','image/webp']]]);
+const files = new Map([['/',['index.html','text/html; charset=utf-8']],['/index.html',['index.html','text/html; charset=utf-8']],['/assets/logo.webp',['assets/logo.webp','image/webp']],['/assets/bia.webp',['assets/bia.webp','image/webp']],['/assets/marketing-editor.js',['assets/marketing-editor.js','text/javascript; charset=utf-8']],['/favicon.ico',['assets/logo.webp','image/webp']]]);
 const server = http.createServer(async(req,res)=>{
  const url = new URL(req.url,'http://localhost');
  if(url.pathname==='/oferta'){offerPage(req,res,liveDelivery.ready&&process.env.SALES_CHECKOUT_ENABLED==='true');return;}

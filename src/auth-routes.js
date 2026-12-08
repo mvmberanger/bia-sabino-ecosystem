@@ -43,7 +43,7 @@ function createAuthRoutes({origin,auth,sessions,adminRead,adminAccess,academy,pr
   if(!active.includes('confeitaria-pro')){renderPro(res,null,'Seu acesso ao Confeitaria PRO não está ativo.',403);return true;}
   let data=null,message='',status=200;
   try{const w=await pro.workspace(token);
-   if(req.method==='POST'){try{const f=await form(req,65536);await pro.mutate(token,w,f);redirect(res,'/pro?saved=1'+(f.get('action')==='customer'?'#clientes':f.get('action')==='save-order'?'#encomendas':''));return true;}catch{message='Não foi possível confirmar a alteração. Confira os campos e os vínculos da ficha antes de repetir.';status=400;}}
+   if(req.method==='POST'){try{const f=await form(req,65536);await pro.mutate(token,w,f);redirect(res,'/pro?saved=1'+(f.get('action')==='customer'?'#clientes':f.get('action')==='save-order'?'#encomendas':f.get('action')==='stock'?'#estoque':''));return true;}catch{message='Não foi possível confirmar a alteração. Confira os campos e os vínculos da ficha antes de repetir.';status=400;}}
    const q=new URL(req.url,'http://localhost').searchParams;data=await pro.load(token,w,{source:q.get('source')==='orders'?'orders':'manual',until:(q.get('until')||'').slice(0,10)});
    if(!message&&new URL(req.url,'http://localhost').searchParams.get('saved')==='1')message='Dados atualizados.';
   }catch{message=message||'Não foi possível carregar o Confeitaria PRO. Verifique a instalação do SQL e o acesso.';status=503;}

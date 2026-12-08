@@ -37,8 +37,8 @@ end $$;
 revoke all on function bia_pro_private.clear_stale_reference() from public,anon,authenticated,service_role;
 create trigger pro_ingredient_reference_guard before update on public.pro_ingredients for each row execute function bia_pro_private.clear_stale_reference();
 create function bia_pro_private.reference_note(p public.official_price_references)
-returns text language sql immutable set search_path=''
-as $$ select 'Referência estimada · '||p.region||' · '||p.source||' · '||to_char(p.observed_on,'YYYY-MM-DD')||' · '||p.pack_qty::text||' '||p.unit||' / R$ '||p.pack_price::text $$;
+returns text language sql stable set search_path=''
+as $$ select 'Referência estimada · '||(p).region||' · '||(p).source||' · '||to_char((p).observed_on,'YYYY-MM-DD')||' · '||(p).pack_qty::text||' '||(p).unit||' / R$ '||(p).pack_price::text $$;
 revoke all on function bia_pro_private.reference_note(public.official_price_references) from public,anon,authenticated,service_role;
 create function bia_pro_private.apply_reference(w uuid,i uuid,r uuid)
 returns uuid language plpgsql security definer set search_path=''

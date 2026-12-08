@@ -1,0 +1,5 @@
+const test=require('node:test'),assert=require('node:assert/strict');
+const {parseReference,matchReference}=require('../src/pro-price-reference');
+const a='11111111-1111-4111-8111-111111111111';
+test('admin reference requires dated source and valid unit, price and package',()=>{const f=new URLSearchParams({name:'Farinha de trigo',kind:'ingredient',unit:'g',region:'Campinas/SP',source:'Pesquisa local',observed_on:'2026-12-08',pack_qty:'1000',pack_price:'5,50',published:'yes'});const r=parseReference(f);assert.equal(r.pack_price,'5.5000');assert.equal(r.published,true);f.set('source','');assert.throws(()=>parseReference(f));f.set('source','Loja');f.set('unit','kg');assert.throws(()=>parseReference(f));});
+test('suggestions match exact normalized name, kind and base unit, published only',()=>{const i={name:'Farinha de trigo',kind:'ingredient',unit:'g'},r={id:a,name:' farinha de TRIGO ',kind:'ingredient',unit:'g',published:true};assert.equal(matchReference(i,[{...r,unit:'ml'},{...r,published:false},r]).id,a);assert.equal(matchReference(i,[{...r,name:'Farinha de arroz'}]),null);assert.equal(matchReference(i,[r,{...r,id:'other'}]),null);});

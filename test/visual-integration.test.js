@@ -1,0 +1,8 @@
+const test=require('node:test'),assert=require('node:assert/strict');
+const {proTab,actionTab,appShell,dashboard}=require('../src/app-shell');
+const {renderPro}=require('../src/pro-views');
+test('real module tabs are allowlisted and actions redirect to their own module',()=>{assert.equal(proTab('estoque'),'estoque');assert.equal(proTab('<script>'),'inicio');assert.equal(actionTab('stock'),'estoque');assert.equal(actionTab('import-official'),'oficiais');assert.equal(actionTab('delete-line'),'receitas');});
+test('shell has grouped navigation, mobile shortcuts and active state without demo data',()=>{const h=appShell('/pro?tab=compras','Lista de compras','<p>Conteúdo</p>');assert.match(h,/aria-current="page" href="\/pro\?tab=compras"/);assert.match(h,/mobile-shortcuts/);assert.match(h,/PRODUÇÃO/);assert.doesNotMatch(h,/Dados fictícios|localStorage|\/cardapio\/demo/);});
+const data={ingredients:[{id:'i',name:'Farinha',price_known:false}],recipes:[],lines:[],calc:{costs:[],shopping:[],total:'0.00',incomplete:[],unpriced:[]},commerce:{orders:[],customers:[],items:[]},stock:{},official:[],planning:{}};
+test('dashboard uses actual empty data, no fictitious deliveries or amounts',()=>{const h=dashboard(data);assert.match(h,/Meu ateliê/);assert.match(h,/Nenhuma encomenda/);assert.doesNotMatch(h,/Marina Costa|R\$ 313/);});
+test('individual PRO tabs do not render unrelated mutation forms',()=>{let h;const res={writeHead(){},end(v){h=v}};renderPro(res,{...data,ingredients:[],stock:null},'',200,'compras');assert.match(h,/id="compras"/);assert.doesNotMatch(h,/id="receitas"|id="estoque"|id="clientes"/);assert.match(h,/name="tab" value="compras"/);});

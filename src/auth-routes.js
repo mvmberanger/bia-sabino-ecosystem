@@ -3,6 +3,7 @@ const {clearCookie,validOrigin}=require('./auth');
 const {adminPaths,renderAdmin}=require('./admin-dashboard');
 const {adminBody,studentPage}=require('./academy-views');
 const {renderPro}=require('./pro-views');
+const {salesBody}=require('./cakto-reconcile-views');
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const routes=new Set(['/login','/aluno','/admin','/mfa','/mfa/enroll','/mfa/verify','/logout','/academy','/pro']);
 const style='*{box-sizing:border-box}body{margin:0;background:#f8f2e9;color:#39251f;font:16px/1.5 system-ui;min-height:100vh;display:grid;place-items:center;padding:24px}main{width:min(100%,460px);background:#fffdf9;border:1px solid #e7d5bf;border-radius:22px;padding:32px;box-shadow:0 15px 55px #4a2b1610}h1{font:32px Georgia;margin:18px 0}small{letter-spacing:3px;color:#8b6330}label{display:block;margin-top:14px;font-weight:600}input,select,button{font:inherit;width:100%;padding:13px;border:1px solid #cfbaa2;border-radius:9px;margin-top:6px}button{background:#432b21;color:#fff;border:0;font-weight:700;cursor:pointer;margin-top:18px}a{color:#73501e}code{overflow-wrap:anywhere}nav{margin:18px 0}';
@@ -12,7 +13,7 @@ function login(res,status=200,msg=''){page(res,status,'Bem-vinda à sua cozinha'
 const logout='<form method="post" action="/logout"><button>Sair</button></form>';
 function verifyForm(id){return '<form method="post" action="/mfa/verify"><input type="hidden" name="factor" value="'+esc(id)+'"><label>Código de 6 dígitos<input name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required></label><button>Confirmar código</button></form>';}
 async function form(req){if(!/^application\/x-www-form-urlencoded(?:;|$)/i.test(req.headers['content-type']||''))throw Error('invalid form');let total=0;const chunks=[];for await(const chunk of req){total+=chunk.length;if(total>8192)throw Error('form too large');chunks.push(chunk);}return new URLSearchParams(Buffer.concat(chunks).toString('utf8'));}
-function createAuthRoutes({origin,auth,sessions,adminRead,adminAccess,academy,pro}){return async(req,res,path)=>{if(!routes.has(path)&&!adminPaths.has(path))return false;try{
+function createAuthRoutes({origin,auth,sessions,adminRead,adminAccess,academy,pro,reconciliation}){return async(req,res,path)=>{if(!routes.has(path)&&!adminPaths.has(path))return false;try{
  if(!auth||!origin||!sessions){page(res,503,'Acesso em preparação','A integração ainda não está configurada.');return true;}
  if(!['GET','POST'].includes(req.method)){page(res,405,'Método não permitido','');return true;}
  if(req.method==='POST'&&!validOrigin(req.headers.origin,origin)){page(res,403,'Acesso negado','Origem da solicitação inválida.');return true;}
@@ -53,6 +54,14 @@ function createAuthRoutes({origin,auth,sessions,adminRead,adminAccess,academy,pr
    if(path==='/admin/catalogo')data.products=await academy.products(token);
   }catch{message=message?message+' Não foi possível atualizar a lista.':'Não foi possível confirmar a operação. Verifique os campos, a sessão e a instalação do SQL antes de repetir.';}
   renderAdmin(res,path,null,null,1,adminBody(path,data,message));return true;
+ }
+ if(path==='/admin/vendas'){
+  if(!s.adminReady){redirect(res,'/mfa');return true;}
+  let data={ready:!!reconciliation?.ready},message='';
+  try{if(req.method==='POST'){const f=await form(req);if(f.has('mapping_action')){await reconciliation.save(token,f);message='Vínculo atualizado. Nenhum acesso foi alterado.';}else{data.order=await reconciliation.lookup(token,f.get('order_id'));message='Consulta concluída. Nenhuma entrega foi executada.';}}
+  }catch{message='Não foi possível confirmar a operação. Verifique a sessão, os identificadores e as credenciais antes de repetir.';}
+  try{data.mappings=await reconciliation.mappings(token);data.products=await academy.products(token);}catch{message=message||'Não foi possível carregar os vínculos.';}
+  renderAdmin(res,path,null,null,1,salesBody(data,message));return true;
  }
  if(path==='/admin/permissoes'){
   if(!s.adminReady){redirect(res,'/mfa');return true;}

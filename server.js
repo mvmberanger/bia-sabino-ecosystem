@@ -33,7 +33,7 @@ const handleAuth=createAuthRoutes({origin,auth,sessions,adminRead,adminAccess,ac
 const files = new Map([['/',['index.html','text/html; charset=utf-8']],['/index.html',['index.html','text/html; charset=utf-8']],['/assets/logo.webp',['assets/logo.webp','image/webp']],['/assets/bia.webp',['assets/bia.webp','image/webp']],['/favicon.ico',['assets/logo.webp','image/webp']]]);
 const server = http.createServer(async(req,res)=>{
  const url = new URL(req.url,'http://localhost');
- if(url.pathname==='/oferta'){offerPage(req,res);return;}
+ if(url.pathname==='/oferta'){offerPage(req,res,liveDelivery.ready&&process.env.SALES_CHECKOUT_ENABLED==='true');return;}
  if(url.pathname==='/webhooks/cakto/live'){await liveDelivery.handle(req,res);return;}
  if(url.pathname==='/webhooks/cakto'){await caktoTest(req,res);return;}
  if(await handleAuth(req,res,url.pathname))return;

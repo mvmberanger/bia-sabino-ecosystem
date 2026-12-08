@@ -1,8 +1,9 @@
 'use strict';
 const {clearCookie,validOrigin}=require('./auth');
 const {adminPaths,renderAdmin}=require('./admin-dashboard');
+const {adminBody,studentPage}=require('./academy-views');
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const routes=new Set(['/login','/aluno','/admin','/mfa','/mfa/enroll','/mfa/verify','/logout']);
+const routes=new Set(['/login','/aluno','/admin','/mfa','/mfa/enroll','/mfa/verify','/logout','/academy']);
 const style='*{box-sizing:border-box}body{margin:0;background:#f8f2e9;color:#39251f;font:16px/1.5 system-ui;min-height:100vh;display:grid;place-items:center;padding:24px}main{width:min(100%,460px);background:#fffdf9;border:1px solid #e7d5bf;border-radius:22px;padding:32px;box-shadow:0 15px 55px #4a2b1610}h1{font:32px Georgia;margin:18px 0}small{letter-spacing:3px;color:#8b6330}label{display:block;margin-top:14px;font-weight:600}input,select,button{font:inherit;width:100%;padding:13px;border:1px solid #cfbaa2;border-radius:9px;margin-top:6px}button{background:#432b21;color:#fff;border:0;font-weight:700;cursor:pointer;margin-top:18px}a{color:#73501e}code{overflow-wrap:anywhere}nav{margin:18px 0}';
 function page(res,status,title,body){res.writeHead(status,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store','Content-Security-Policy':"default-src 'none'; style-src 'unsafe-inline'; img-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'",'X-Content-Type-Options':'nosniff','Referrer-Policy':'same-origin'});res.end('<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'+esc(title)+' | Bia Sabino</title><style>'+style+'</style><main><small>BIA SABINO · ACADEMY</small><h1>'+esc(title)+'</h1>'+body+'</main></html>');}
 function redirect(res,to,cookie){res.writeHead(303,{Location:to,'Cache-Control':'no-store',...(cookie?{'Set-Cookie':cookie}:{})});res.end();}
@@ -10,7 +11,7 @@ function login(res,status=200,msg=''){page(res,status,'Bem-vinda à sua cozinha'
 const logout='<form method="post" action="/logout"><button>Sair</button></form>';
 function verifyForm(id){return '<form method="post" action="/mfa/verify"><input type="hidden" name="factor" value="'+esc(id)+'"><label>Código de 6 dígitos<input name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required></label><button>Confirmar código</button></form>';}
 async function form(req){if(!/^application\/x-www-form-urlencoded(?:;|$)/i.test(req.headers['content-type']||''))throw Error('invalid form');let total=0;const chunks=[];for await(const chunk of req){total+=chunk.length;if(total>8192)throw Error('form too large');chunks.push(chunk);}return new URLSearchParams(Buffer.concat(chunks).toString('utf8'));}
-function createAuthRoutes({origin,auth,sessions,adminRead,adminAccess}){return async(req,res,path)=>{if(!routes.has(path)&&!adminPaths.has(path))return false;try{
+function createAuthRoutes({origin,auth,sessions,adminRead,adminAccess,academy}){return async(req,res,path)=>{if(!routes.has(path)&&!adminPaths.has(path))return false;try{
  if(!auth||!origin||!sessions){page(res,503,'Acesso em preparação','A integração ainda não está configurada.');return true;}
  if(!['GET','POST'].includes(req.method)){page(res,405,'Método não permitido','');return true;}
  if(req.method==='POST'&&!validOrigin(req.headers.origin,origin)){page(res,403,'Acesso negado','Origem da solicitação inválida.');return true;}
@@ -18,8 +19,28 @@ function createAuthRoutes({origin,auth,sessions,adminRead,adminAccess}){return a
  if(path==='/logout'&&req.method==='POST'){try{await sessions.end(req.headers.cookie);}catch{}redirect(res,'/login',clearCookie());return true;}
  const current=await sessions.resume(req.headers.cookie);if(!current){redirect(res,'/login',clearCookie());return true;}
  if(current.cookie)res.setHeader('Set-Cookie',current.cookie);const s=current.identity;const token=current.state.access;
- if(path==='/aluno'&&req.method==='GET'){const products=await auth.activeProducts(token);const labels={'especial-de-natal':'Especial de Natal','confeitaria-pro':'Confeitaria PRO','ads-pro':'ADS PRO'};const active=products.filter(k=>Object.hasOwn(labels,k));page(res,200,'Área do aluno','<p>Conta autenticada.</p><h2>Meus acessos</h2>'+(active.length?'<ul>'+active.map(k=>'<li>'+esc(labels[k])+'</li>').join('')+'</ul>':'<p>Nenhum produto ativo no momento.</p>')+'<p>Os conteúdos serão integrados na próxima etapa.</p>'+(s.admin?'<a href="/admin">Painel administrativo</a>':'')+logout);return true;}
+ if(path==='/aluno'&&req.method==='GET'){const products=await auth.activeProducts(token);const labels={'especial-de-natal':'Especial de Natal','confeitaria-pro':'Confeitaria PRO','ads-pro':'ADS PRO'};const active=products.filter(k=>Object.hasOwn(labels,k));page(res,200,'Área do aluno','<p>Conta autenticada.</p><h2>Meus acessos</h2>'+(active.length?'<ul>'+active.map(k=>'<li>'+esc(labels[k])+'</li>').join('')+'</ul>':'<p>Nenhum produto ativo no momento.</p>')+'<p><a href="/academy">Acessar Bia Sabino Academy</a></p><p>Os produtos e bônus liberados determinam quais aulas você pode assistir.</p>'+(s.admin?'<a href="/admin">Painel administrativo</a>':'')+logout);return true;}
+ if(path==='/academy'){
+  if(s.admin&&!s.adminReady){redirect(res,'/mfa');return true;}
+  let rows=null,completed=[],message='';
+  try{if(req.method==='POST'){const f=await form(req);await academy.complete(token,f);message='Aula marcada como concluída.';}rows=await academy.list(token);completed=await academy.progress(token);}catch{message=message||'Não foi possível confirmar a operação. Verifique seu acesso e tente novamente.';}
+  studentPage(res,rows,completed,message,new URL(req.url,'http://localhost').searchParams.get('lesson')||'');return true;
+ }
  if(!s.admin){page(res,403,'Acesso restrito','Esta área é exclusiva da administração.'+logout);return true;}
+ if(['/admin/academy','/admin/catalogo','/admin/alunos/novo'].includes(path)){
+  if(!s.adminReady){redirect(res,'/mfa');return true;}
+  let data={},message='';
+  try{
+   if(req.method==='POST'){const f=await form(req);
+    if(path==='/admin/academy'){await academy.saveLesson(token,f);message='Aula salva.';}
+    else if(path==='/admin/catalogo'){await academy.saveProduct(token,f);message='Produto salvo.';}
+    else{await academy.createStudent(token,f);message='Conta criada. Libere os produtos em Permissões. Nenhum e-mail foi enviado.';}
+   }
+   if(path==='/admin/academy'){data.products=await academy.products(token);data.lessons=await academy.list(token,true);}
+   if(path==='/admin/catalogo')data.products=await academy.products(token);
+  }catch{message=message?message+' Não foi possível atualizar a lista.':'Não foi possível confirmar a operação. Verifique os campos, a sessão e a instalação do SQL antes de repetir.';}
+  renderAdmin(res,path,null,null,1,adminBody(path,data,message));return true;
+ }
  if(path==='/admin/permissoes'){
   if(!s.adminReady){redirect(res,'/mfa');return true;}
   if(req.method==='GET'){renderAdmin(res,path,null);return true;}

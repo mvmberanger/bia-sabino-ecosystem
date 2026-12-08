@@ -7,18 +7,20 @@ const {createSessions}=require('./src/sessions');
 const {createAdminRead}=require('./src/admin-read');
 const {createAdminAccess}=require('./src/admin-access');
 const {createAcademy}=require('./src/academy');
+const {createPro}=require('./src/pro');
 const origin=process.env.APP_ORIGIN;
-let auth=null,sessions=null,adminRead=null,adminAccess=null,academy=null;
+let auth=null,sessions=null,adminRead=null,adminAccess=null,academy=null,pro=null;
 if(process.env.SUPABASE_URL && process.env.SUPABASE_PUBLISHABLE_KEY && origin){
  const parsed=new URL(origin);
  if(parsed.protocol!=='https:'||parsed.origin!==origin)throw Error('APP_ORIGIN must be an HTTPS origin without trailing slash');
  auth=createAuth({url:process.env.SUPABASE_URL,key:process.env.SUPABASE_PUBLISHABLE_KEY,origin});
  sessions=createSessions(auth,process.env.SESSION_SECRET);
+ pro=createPro({url:process.env.SUPABASE_URL,key:process.env.SUPABASE_PUBLISHABLE_KEY});
  academy=createAcademy({url:process.env.SUPABASE_URL,key:process.env.SUPABASE_PUBLISHABLE_KEY,secret:process.env.SUPABASE_SECRET_KEY});
  adminAccess=createAdminAccess({url:process.env.SUPABASE_URL,key:process.env.SUPABASE_PUBLISHABLE_KEY});
  adminRead=createAdminRead({url:process.env.SUPABASE_URL,key:process.env.SUPABASE_PUBLISHABLE_KEY,secret:process.env.SUPABASE_SECRET_KEY});
 }
-const handleAuth=createAuthRoutes({origin,auth,sessions,adminRead,adminAccess,academy});
+const handleAuth=createAuthRoutes({origin,auth,sessions,adminRead,adminAccess,academy,pro});
 const files = new Map([['/',['index.html','text/html; charset=utf-8']],['/index.html',['index.html','text/html; charset=utf-8']],['/assets/logo.webp',['assets/logo.webp','image/webp']],['/assets/bia.webp',['assets/bia.webp','image/webp']],['/favicon.ico',['assets/logo.webp','image/webp']]]);
 const server = http.createServer(async(req,res)=>{
  const url = new URL(req.url,'http://localhost');

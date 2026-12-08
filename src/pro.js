@@ -5,6 +5,7 @@ const {parseOrder,parseCustomer,orderDemand}=require('./pro-orders');
 const {parseStock,availableStock}=require('./pro-stock');
 const {parseMaterial}=require('./marketing');
 const {parseCash,parseTask,summary,agenda,period}=require('./pro-finance');
+const {parseScenario,parseQuote,simulate}=require('./pro-pricing');
 const TARGET='https://gntgpottpdtyrrytpaon.supabase.co';
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 function uuid(v){if(!UUID.test(v||''))throw Error('Invalid ID');return v;}
@@ -27,6 +28,20 @@ function createPro(config,fetcher=fetch){
   if(f.get('action')!=='task')throw Error('Invalid finance action');
   const data=parseTask(f),id=f.get('id'),path='pro_agenda_tasks'+(id?'?workspace_id=eq.'+uuid(w)+'&id=eq.'+uuid(id):'');if(!id)data.workspace_id=uuid(w);
   const rows=await request(token,path,id?'PATCH':'POST',data,'return=representation');if(!Array.isArray(rows)||rows.length!==1)throw Error('Task not confirmed');
+ }
+ async function pricingLoad(token,w,q){
+  const [settings,ingredients,recipes,lines]=await Promise.all([list(token,'pro_settings',w,'workspace_id.asc'),list(token,'pro_ingredients',w,'name.asc,id.asc'),list(token,'pro_recipes',w,'name.asc,id.asc'),list(token,'pro_recipe_items',w,'recipe_id.asc,ingredient_id.asc')]);
+  const calc=calculate(ingredients,recipes,lines);
+  let quotes=null;try{quotes=await list(token,'pro_price_quotes',w,'observed_on.desc,id.asc');}catch{}
+  const recipe=recipes.find(r=>r.id===q.get('recipe_id'))||(!q.get('recipe_id')?recipes[0]:null);
+  let scenario=null,result=null,simulationError='';
+  if(recipe){const f=new URLSearchParams(q);f.set('recipe_id',recipe.id);if(!f.has('margin'))f.set('margin',String(recipe.margin));if(!f.has('fee'))f.set('fee',String(recipe.fee));try{scenario=parseScenario(f);const cost=calc.costs.find(c=>c.id===recipe.id);result=simulate(cost?.batch,recipe.yield_qty,scenario);}catch{simulationError='Confira os campos e complete os custos da ficha técnica.';}}
+  else if(q.get('recipe_id'))simulationError='Ficha indisponível.';
+  return {region:settings[0]?.region||'',ingredients,recipes,costs:calc.costs,recipe,scenario,result,simulationError,quotes,today:new Intl.DateTimeFormat('en-CA',{timeZone:'America/Sao_Paulo',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date())};
+ }
+ async function pricingSave(token,w,f){
+  const action=f.get('action');if(action==='apply-quote'){if(f.get('confirm')!=='yes')throw Error('Confirmation required');const q=uuid(f.get('quote_id'));if(await request(token,'rpc/pro_apply_price_quote','POST',{p_workspace:uuid(w),p_quote:q})!==q)throw Error('Quote not applied');return;}
+  if(action!=='save-quote')throw Error('Invalid action');const data={workspace_id:uuid(w),...parseQuote(f)};const rows=await request(token,'pro_price_quotes','POST',data,'return=representation');if(!Array.isArray(rows)||rows.length!==1)throw Error('Quote not saved');
  }
  async function workspace(token){return uuid(await request(token,'rpc/pro_ensure_workspace','POST',{}));}
  async function list(token,table,w,sort){const rows=await request(token,table+'?workspace_id=eq.'+uuid(w)+'&order='+sort+'&limit=1000');if(!Array.isArray(rows)||rows.length>=1000)throw Error('Data limit reached');return rows;}
@@ -53,6 +68,6 @@ function createPro(config,fetcher=fetch){
   else throw Error('Invalid action');
   const rows=await request(token,table+suffix,method,data,(a==='line'||a==='settings'?'resolution=merge-duplicates,':'')+'return=representation');if(!Array.isArray(rows)||rows.length!==1)throw Error('Change not confirmed');
  }
- return {workspace,load,mutate,officialList,saveOfficial,marketingList,saveMaterial,financeLoad,financeSave};
+ return {workspace,load,mutate,officialList,saveOfficial,marketingList,saveMaterial,financeLoad,financeSave,pricingLoad,pricingSave};
 }
 module.exports={createPro};

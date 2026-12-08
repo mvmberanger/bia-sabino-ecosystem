@@ -6,7 +6,7 @@ const {renderPro}=require('./pro-views');
 const {officialAdmin}=require('./official-recipes-views');
 const {salesBody}=require('./cakto-reconcile-views');
 const {marketingAdmin,marketingPage}=require('./marketing-views');
-const {renderMenuOwner}=require('./pro-menu-views');
+const {renderCatalogEditor}=require('./catalog-export');
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const routes=new Set(['/login','/aluno','/admin','/mfa','/mfa/enroll','/mfa/verify','/logout','/academy','/pro','/pro/marketing','/pro/cardapio','/primeiro-acesso','/recuperar','/nova-senha']);
 const style='*{box-sizing:border-box}body{margin:0;background:#f8f2e9;color:#39251f;font:16px/1.5 system-ui;min-height:100vh;display:grid;place-items:center;padding:24px}main{width:min(100%,460px);background:#fffdf9;border:1px solid #e7d5bf;border-radius:22px;padding:32px;box-shadow:0 15px 55px #4a2b1610}h1{font:32px Georgia;margin:18px 0}small{letter-spacing:3px;color:#8b6330}label{display:block;margin-top:14px;font-weight:600}input,select,button{font:inherit;width:100%;padding:13px;border:1px solid #cfbaa2;border-radius:9px;margin-top:6px}button{background:#432b21;color:#fff;border:0;font-weight:700;cursor:pointer;margin-top:18px}a{color:#73501e}code{overflow-wrap:anywhere}nav{margin:18px 0}';
@@ -41,14 +41,9 @@ function createAuthRoutes({origin,auth,sessions,adminRead,adminAccess,academy,pr
  if(path==='/aluno'&&req.method==='GET'){const products=await auth.activeProducts(token);const labels={'especial-de-natal':'Especial de Natal','confeitaria-pro':'Confeitaria PRO','ads-pro':'ADS PRO'};if(typeof auth.catalog==='function'){try{for(const p of await auth.catalog(token))labels[p.slug]=p.name;}catch{}}const active=products;let history='<p>Consulta de compras indisponível.</p>';try{const orders=await auth.myOrders(token);history=orders.length?'<ul>'+orders.map(o=>'<li><strong>'+esc(o.products.join(', ')||'Pedido '+o.order_id)+'</strong> · '+esc(({paid:'Pago',refunded:'Reembolsado',chargedback:'Contestado'})[o.status])+' · '+esc(new Intl.NumberFormat('pt-BR',{style:'currency',currency:o.currency}).format(Number(o.amount_minor)/100))+'</li>').join('')+'</ul>':'<p>Nenhuma compra Cakto registrada até o momento.</p>';}catch{}page(res,200,'Área do aluno','<p>Conta autenticada.</p><h2>Meus acessos</h2>'+(active.length?'<ul>'+active.map(k=>'<li>'+esc(Object.hasOwn(labels,k)?labels[k]:k)+'</li>').join('')+'</ul>':'<p>Nenhum produto ativo no momento.</p>')+'<p><a href="/academy">Acessar Bia Sabino Academy</a></p>'+(active.includes('confeitaria-pro')?'<p><a href="/pro">Acessar Confeitaria PRO</a></p>':'')+'<p>Os produtos e bônus liberados determinam quais aulas você pode assistir.</p><h2>Minhas compras</h2>'+history+(s.admin?'<a href="/admin">Painel administrativo</a>':'')+logout);return true;}
  if(path==='/pro/cardapio'){
   if(s.admin&&!s.adminReady){redirect(res,'/mfa');return true;}
-  if(!(await auth.activeProducts(token)).includes('confeitaria-pro')){page(res,403,'Acesso restrito','<p>O cardápio digital é exclusivo do Confeitaria PRO.</p><a href="/aluno">Meus produtos</a>');return true;}
-  let data=null,message='',status=200;
-  try{const w=await pro.workspace(token);
-   if(req.method==='POST'){try{await pro.menuSave(token,w,await form(req,65536));redirect(res,'/pro/cardapio?saved=1');return true;}catch{message='Não foi possível salvar. Confira os campos e se o endereço escolhido já está em uso.';status=400;}}
-   data=await pro.menuLoad(token,w);
-   if(!message&&new URL(req.url,'http://localhost').searchParams.get('saved')==='1')message='Dados atualizados.';
-  }catch{status=503;message=message||'Não foi possível carregar o cardápio.';}
-  renderMenuOwner(res,data,message,status);return true;
+  if(!(await auth.activeProducts(token)).includes('confeitaria-pro')){page(res,403,'Acesso restrito','<p>O editor de cardápios é exclusivo do Confeitaria PRO.</p><a href="/aluno">Meus produtos</a>');return true;}
+  if(req.method!=='GET'){page(res,405,'Método não permitido','');return true;}
+  renderCatalogEditor(res);return true;
  }
  if(path==='/pro/marketing'){
   if(s.admin&&!s.adminReady){redirect(res,'/mfa');return true;}

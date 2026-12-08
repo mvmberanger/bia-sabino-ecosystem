@@ -1,5 +1,6 @@
 'use strict';
 const {scaled,fmt,calculate}=require('./pro-math');
+const {parseRecipe}=require('./official-recipes');
 const TARGET='https://gntgpottpdtyrrytpaon.supabase.co';
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 function uuid(v){if(!UUID.test(v||''))throw Error('Invalid ID');return v;}
@@ -11,17 +12,20 @@ function createPro(config,fetcher=fetch){
  async function request(token,path,method='GET',data,prefer){if(typeof token!=='string'||!token)throw Error('Missing session');const headers={apikey:config.key,Authorization:'Bearer '+token,Accept:'application/json'};if(data!==undefined)headers['Content-Type']='application/json';if(prefer)headers.Prefer=prefer;const r=await fetcher(config.url+'/rest/v1/'+path,{method,headers,body:data===undefined?undefined:JSON.stringify(data),redirect:'error',signal:AbortSignal.timeout(10000)});if(!r.ok)throw Error('PRO request denied or unavailable');if(r.status===204)return null;return r.json();}
  async function workspace(token){return uuid(await request(token,'rpc/pro_ensure_workspace','POST',{}));}
  async function list(token,table,w,sort){const rows=await request(token,table+'?workspace_id=eq.'+uuid(w)+'&order='+sort+'&limit=1000');if(!Array.isArray(rows)||rows.length>=1000)throw Error('Data limit reached');return rows;}
- async function load(token,w){const [settings,ingredients,recipes,lines]=await Promise.all([list(token,'pro_settings',w,'workspace_id.asc'),list(token,'pro_ingredients',w,'name.asc,id.asc'),list(token,'pro_recipes',w,'name.asc,id.asc'),list(token,'pro_recipe_items',w,'recipe_id.asc,ingredient_id.asc')]);return {region:settings[0]?.region||'',ingredients,recipes,lines,calc:calculate(ingredients,recipes,lines)};}
+ async function officialList(token,admin=false){if(admin&&await request(token,'rpc/admin_session_is_current','POST',{})!==true)throw Error('Admin session denied');const rows=await request(token,'official_recipes?select=id,name,yield_qty,preparation,lesson_id,items,published&order=name.asc,id.asc&limit=500'+(admin?'':'&published=eq.true'));if(!Array.isArray(rows)||rows.length>=500)throw Error('Recipe library unavailable');return rows;}
+ async function saveOfficial(token,f){if(await request(token,'rpc/admin_session_is_current','POST',{})!==true)throw Error('Admin session denied');const data=parseRecipe(f),id=f.get('id')||'';const rows=await request(token,'official_recipes'+(id?'?id=eq.'+uuid(id):''),id?'PATCH':'POST',data,'return=representation');if(!Array.isArray(rows)||rows.length!==1)throw Error('Recipe not saved');return uuid(rows[0].id);}
+ async function load(token,w){const [settings,ingredients,recipes,lines]=await Promise.all([list(token,'pro_settings',w,'workspace_id.asc'),list(token,'pro_ingredients',w,'name.asc,id.asc'),list(token,'pro_recipes',w,'name.asc,id.asc'),list(token,'pro_recipe_items',w,'recipe_id.asc,ingredient_id.asc')]);let official=null;try{official=await officialList(token);}catch{}return {region:settings[0]?.region||'',ingredients,recipes,lines,official,calc:calculate(ingredients,recipes,lines)};}
  async function mutate(token,w,f){
   uuid(w);const a=f.get('action'),filter='?workspace_id=eq.'+w;let table,data,method='POST',suffix='';
+  if(a==='import-official'){uuid(await request(token,'rpc/pro_import_official_recipe','POST',{p_recipe:uuid(f.get('recipe_id'))}));return;}
   if(a==='settings'){table='pro_settings';data={workspace_id:w,region:text(f,'region',120,false)};suffix='?on_conflict=workspace_id';}
-  else if(a==='ingredient'){table='pro_ingredients';data={name:text(f,'name',120),kind:select(f,'kind',['ingredient','packaging']),pack_qty:number(f,'pack_qty',3,'0.001','1000000'),pack_price:number(f,'pack_price',4,'0','1000000'),stock_qty:number(f,'stock_qty',3,'0','100000000')};if(f.get('id')){method='PATCH';suffix=filter+'&id=eq.'+uuid(f.get('id'));}else{data.workspace_id=w;data.unit=select(f,'unit',['g','ml','un']);}}
+  else if(a==='ingredient'){table='pro_ingredients';data={name:text(f,'name',120),kind:select(f,'kind',['ingredient','packaging']),pack_qty:number(f,'pack_qty',3,'0.001','1000000'),pack_price:number(f,'pack_price',4,'0','1000000'),price_known:true,stock_qty:number(f,'stock_qty',3,'0','100000000')};if(f.get('id')){method='PATCH';suffix=filter+'&id=eq.'+uuid(f.get('id'));}else{data.workspace_id=w;data.unit=select(f,'unit',['g','ml','un']);}}
   else if(a==='recipe'){table='pro_recipes';data={name:text(f,'name',160),yield_qty:number(f,'yield_qty',0,'1','100000'),overhead:number(f,'overhead',4,'0','1000000'),margin:number(f,'margin',2,'0','99.99'),fee:number(f,'fee',2,'0','99.99'),planned_qty:number(f,'planned_qty',0,'0','100000')};if(scaled(data.margin,2)+scaled(data.fee,2)>=10000n)throw Error('Margin plus fee must be below 100%');if(f.get('id')){method='PATCH';suffix=filter+'&id=eq.'+uuid(f.get('id'));}else data.workspace_id=w;}
   else if(a==='line'){table='pro_recipe_items';data={workspace_id:w,recipe_id:uuid(f.get('recipe_id')),ingredient_id:uuid(f.get('ingredient_id')),qty:number(f,'qty',3,'0.001','1000000')};suffix='?on_conflict=workspace_id,recipe_id,ingredient_id';}
   else if(['delete-ingredient','delete-recipe','delete-line'].includes(a)){if(f.get('confirm')!=='yes')throw Error('Confirmation required');method='DELETE';if(a==='delete-line'){table='pro_recipe_items';suffix=filter+'&recipe_id=eq.'+uuid(f.get('recipe_id'))+'&ingredient_id=eq.'+uuid(f.get('ingredient_id'));}else{table=a==='delete-ingredient'?'pro_ingredients':'pro_recipes';suffix=filter+'&id=eq.'+uuid(f.get('id'));}}
   else throw Error('Invalid action');
   const rows=await request(token,table+suffix,method,data,(a==='line'||a==='settings'?'resolution=merge-duplicates,':'')+'return=representation');if(!Array.isArray(rows)||rows.length!==1)throw Error('Change not confirmed');
  }
- return {workspace,load,mutate};
+ return {workspace,load,mutate,officialList,saveOfficial};
 }
 module.exports={createPro};

@@ -76,6 +76,7 @@ function createAuthRoutes({origin,auth,sessions,adminRead,adminAccess,academy,pr
   }catch{message='Não foi possível confirmar a operação. Verifique a sessão, os identificadores e as credenciais antes de repetir.';}
   try{data.mappings=await reconciliation.mappings(token);data.products=await academy.products(token);}catch{message=message||'Não foi possível carregar os vínculos.';}
   try{data.jobs=await adminRead.liveJobs(token);}catch{}
+  try{data.liveRules=await adminRead.liveRules(token);}catch{}
   renderAdmin(res,path,null,null,1,salesBody(data,message));return true;
  }
  if(path==='/admin/permissoes'){

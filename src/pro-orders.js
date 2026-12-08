@@ -25,8 +25,9 @@ function parseOrder(f){
 function orderDemand(recipes,orders,items,until=''){
  if(until)date(until);
  const eligible=new Set(orders.filter(o=>['confirmed','production'].includes(o.status)&&(!until||date(o.due_date)<=until)).map(o=>o.id));
- const known=new Set(recipes.map(r=>r.id)),qty=new Map();
- for(const i of items){if(!eligible.has(i.order_id))continue;if(!known.has(i.recipe_id))throw Error('Order recipe missing');const n=int(String(i.quantity),1,100000);qty.set(i.recipe_id,(qty.get(i.recipe_id)||0n)+BigInt(n));}
+ const known=new Set(recipes.map(r=>r.id)),qty=new Map(),seenOrders=new Set();
+ for(const i of items){if(!eligible.has(i.order_id))continue;if(!known.has(i.recipe_id))throw Error('Order recipe missing');seenOrders.add(i.order_id);const n=int(String(i.quantity),1,100000);qty.set(i.recipe_id,(qty.get(i.recipe_id)||0n)+BigInt(n));}
+ if(seenOrders.size!==eligible.size)throw Error('Order lines unavailable');
  return {recipes:recipes.map(r=>({...r,planned_qty:String(qty.get(r.id)||0n)})),orderCount:eligible.size};
 }
 module.exports={parseCustomer,parseOrder,orderDemand,date,statuses};

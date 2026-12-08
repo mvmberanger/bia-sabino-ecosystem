@@ -13,12 +13,9 @@ const {createReconciliation}=require('./src/cakto-reconcile');
 const {createCaktoTest}=require('./src/cakto-test');
 const {createLiveDelivery}=require('./src/cakto-live');
 const {offerPage}=require('./src/sales-preview');
-const {createPublicMenu}=require('./src/pro-menu');
-const {renderPublicMenu}=require('./src/pro-menu-views');
 const caktoTest=createCaktoTest({url:process.env.SUPABASE_URL,key:process.env.SUPABASE_SECRET_KEY,secret:process.env.CAKTO_WEBHOOK_SECRET});
 const liveDelivery=createLiveDelivery({enabled:process.env.CAKTO_LIVE_ENABLED==='true'&&process.env.AUTH_RECOVERY_ENABLED==='true',url:process.env.SUPABASE_URL,key:process.env.SUPABASE_SECRET_KEY,secret:process.env.CAKTO_LIVE_WEBHOOK_SECRET,clientId:process.env.CAKTO_CLIENT_ID,clientSecret:process.env.CAKTO_CLIENT_SECRET});
 const origin=process.env.APP_ORIGIN;
-let publicMenuLookup=null;
 let auth=null,sessions=null,adminRead=null,adminAccess=null,academy=null,pro=null,reconciliation=null,recovery=null;
 if(process.env.SUPABASE_URL && process.env.SUPABASE_PUBLISHABLE_KEY && origin){
  const parsed=new URL(origin);
@@ -28,20 +25,14 @@ if(process.env.SUPABASE_URL && process.env.SUPABASE_PUBLISHABLE_KEY && origin){
  recovery=createRecovery({url:process.env.SUPABASE_URL,key:process.env.SUPABASE_PUBLISHABLE_KEY,enabled:process.env.AUTH_RECOVERY_ENABLED==='true',auth});
  reconciliation=createReconciliation({url:process.env.SUPABASE_URL,key:process.env.SUPABASE_PUBLISHABLE_KEY,clientId:process.env.CAKTO_CLIENT_ID,clientSecret:process.env.CAKTO_CLIENT_SECRET});
  pro=createPro({url:process.env.SUPABASE_URL,key:process.env.SUPABASE_PUBLISHABLE_KEY});
- publicMenuLookup=createPublicMenu({url:process.env.SUPABASE_URL,key:process.env.SUPABASE_PUBLISHABLE_KEY});
  academy=createAcademy({url:process.env.SUPABASE_URL,key:process.env.SUPABASE_PUBLISHABLE_KEY,secret:process.env.SUPABASE_SECRET_KEY});
  adminAccess=createAdminAccess({url:process.env.SUPABASE_URL,key:process.env.SUPABASE_PUBLISHABLE_KEY});
  adminRead=createAdminRead({url:process.env.SUPABASE_URL,key:process.env.SUPABASE_PUBLISHABLE_KEY,secret:process.env.SUPABASE_SECRET_KEY});
 }
 const handleAuth=createAuthRoutes({origin,auth,sessions,adminRead,adminAccess,academy,pro,reconciliation,recovery});
-const files = new Map([['/',['index.html','text/html; charset=utf-8']],['/index.html',['index.html','text/html; charset=utf-8']],['/assets/logo.webp',['assets/logo.webp','image/webp']],['/assets/bia.webp',['assets/bia.webp','image/webp']],['/assets/marketing-editor.js',['assets/marketing-editor.js','text/javascript; charset=utf-8']],['/favicon.ico',['assets/logo.webp','image/webp']]]);
+const files = new Map([['/',['index.html','text/html; charset=utf-8']],['/index.html',['index.html','text/html; charset=utf-8']],['/assets/logo.webp',['assets/logo.webp','image/webp']],['/assets/bia.webp',['assets/bia.webp','image/webp']],['/assets/marketing-editor.js',['assets/marketing-editor.js','text/javascript; charset=utf-8']],['/assets/catalog-export.js',['assets/catalog-export.js','text/javascript; charset=utf-8']],['/favicon.ico',['assets/logo.webp','image/webp']]]);
 const server = http.createServer(async(req,res)=>{
  const url = new URL(req.url,'http://localhost');
- if(url.pathname.startsWith('/cardapio/')){
-  if(req.method!=='GET'&&req.method!=='HEAD'){res.writeHead(405,{'Allow':'GET, HEAD'});res.end();return;}
-  if(!publicMenuLookup){renderPublicMenu(res,null,503);return;}
-  try{renderPublicMenu(res,await publicMenuLookup(url.pathname.slice('/cardapio/'.length)));}catch{renderPublicMenu(res,null,503);}return;
- }
  if(url.pathname==='/oferta'){offerPage(req,res,liveDelivery.ready&&process.env.SALES_CHECKOUT_ENABLED==='true');return;}
  if(url.pathname==='/webhooks/cakto/live'){await liveDelivery.handle(req,res);return;}
  if(url.pathname==='/webhooks/cakto'){await caktoTest(req,res);return;}

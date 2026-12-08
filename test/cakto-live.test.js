@@ -1,0 +1,7 @@
+const test=require('node:test');const assert=require('node:assert/strict');
+const {verifiedOrder,createLiveDelivery}=require('../src/cakto-live');
+const job={order_id:'order-test',external_product_id:'prod-test',external_offer_id:'offer-test',offer_type:'main'};
+const sample={id:job.order_id,status:'paid',type:'unique',offer_type:'main',amount:'47.00',currency:'BRL',product:{id:job.external_product_id},subscription:null,smart_installment:null,paidAt:'2026-12-08T12:00:00Z',customer:{email:'student@example.com',docNumber:'do-not-store'}};
+test('normalizes verified API order without sensitive extra fields',()=>{const o=verifiedOrder(sample,job,Date.parse('2026-12-08T12:01:00Z'));assert.equal(o.amount_minor,4700);assert.equal(o.email,'student@example.com');assert.equal(o.special_payment,false);assert.equal(Object.hasOwn(o,'customer'),false);assert.throws(()=>verifiedOrder({...sample,id:'other'},job,Date.now()));assert.throws(()=>verifiedOrder({...sample,product:{id:'other'}},job,Date.now()))});
+test('special payment explicitly flagged',()=>{assert.equal(verifiedOrder({...sample,smart_installment:{plan_id:'p'}},job,Date.now()).special_payment,true)});
+test('disabled worker and endpoint cannot process any purchase',async()=>{let n=0,status;const live=createLiveDelivery({enabled:false},async()=>{n++;throw Error('unexpected')});await live.tick();await live.handle({method:'POST',headers:{}},{writeHead(s){status=s},end(){}});assert.equal(status,503);assert.equal(n,0)});

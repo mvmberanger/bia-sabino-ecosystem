@@ -7,12 +7,13 @@ function verifySignature(body,timestamp,signature,secret,now=Math.floor(Date.now
  const expected=createHmac('sha256',secret).update(timestamp+'.').update(body).digest();
  return timingSafeEqual(expected,Buffer.from(signature.slice(3),'hex'));
 }
-function identifier(value){if(typeof value!=='string'||!/^[A-Za-z0-9_-]{1,120}$/.test(value))throw Error('Invalid identifier');return value;}
+function identifier(value,reason){if(typeof value!=='string'||!/^[A-Za-z0-9_-]{1,120}$/.test(value))throw Error(reason);return value;}
 function normalize(payload){
- const event=payload?.event,expected=events.get(event);if(!expected)throw Error('Unsupported event');
- const list=Array.isArray(payload.data)?payload.data:[payload.data];if(!list.length||list.length>50)throw Error('Invalid order list');
- return list.map(d=>{if(d?.status!==expected||!['main','orderbump','upsell','downsell'].includes(d.offer_type))throw Error('Invalid order status or type');
- return {order_id:identifier(d.id),event,status:d.status,external_product_id:identifier(d.product?.id),external_offer_id:d.offer?.id==null?null:identifier(d.offer.id),offer_type:d.offer_type};});
+ const event=payload?.event,expected=events.get(event);if(!expected)throw Error('unsupported_event');
+ const list=Array.isArray(payload.data)?payload.data:[payload.data];if(!list.length||list.length>50)throw Error('invalid_order_list');
+ // The test inbox stores observations, never grants access. Fixed samples can retain a paid status for non-approval events.
+ return list.map(d=>{if(typeof d?.status!=='string'||!/^[A-Za-z0-9_-]{1,60}$/.test(d.status)||(event==='purchase_approved'&&d.status!==expected))throw Error('invalid_order_status');if(!['main','orderbump','upsell','downsell'].includes(d.offer_type))throw Error('invalid_offer_type');
+ return {order_id:identifier(d.id,'invalid_order_id'),event,status:d.status,external_product_id:identifier(d.product?.id,'invalid_product_id'),external_offer_id:d.offer?.id==null?null:identifier(d.offer.id,'invalid_offer_id'),offer_type:d.offer_type};});
 }
 function createCaktoTest(config,fetcher=fetch){
  const ready=config.url===TARGET&&/^sb_secret_[\w-]+$/.test(config.key||'')&&typeof config.secret==='string'&&config.secret.length>=16;
@@ -40,7 +41,7 @@ function createCaktoTest(config,fetcher=fetch){
    if(received.length!==expected.length||!timingSafeEqual(received,expected)){reply(res,401,'invalid_signature',{reason:'body_secret_missing_or_mismatch'});return;}
    authentication='body_secret';
   }
-  let rows;try{rows=normalize(payload);}catch{reply(res,400,'unsupported_payload');return;}
+  let rows;try{rows=normalize(payload);}catch(e){const allowed=['unsupported_event','invalid_order_list','invalid_order_status','invalid_offer_type','invalid_order_id','invalid_product_id','invalid_offer_id'];reply(res,400,'unsupported_payload',{reason:allowed.includes(e.message)?e.message:'invalid_shape'});return;}
   try{
    const r=await fetcher(TARGET+'/rest/v1/cakto_test_events?on_conflict=order_id,event,status',{method:'POST',headers:{apikey:config.key,'Content-Type':'application/json',Prefer:'resolution=ignore-duplicates,return=minimal'},body:JSON.stringify(rows),redirect:'error',signal:AbortSignal.timeout(5500)});
    if(!r.ok)throw Error('Persistence failed');reply(res,200,'recorded',{authentication});

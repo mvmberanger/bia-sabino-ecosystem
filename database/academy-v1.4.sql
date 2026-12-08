@@ -61,4 +61,18 @@ create policy progress_self_insert on public.academy_progress for insert to auth
 with check(user_id=(select auth.uid()) and exists(select 1 from public.academy_lessons l where l.id=lesson_id));
 create policy progress_self_delete on public.academy_progress for delete to authenticated
 using(user_id=(select auth.uid()) and exists(select 1 from public.academy_lessons l where l.id=lesson_id));
+-- Catalog changes from authenticated administrators are audited in the same transaction.
+create function bia_admin_private.audit_catalog_change()
+returns trigger language plpgsql security definer set search_path=''
+as $
+begin
+ if auth.uid() is not null and bia_admin_private.session_is_current() then
+  insert into public.admin_audit_log(actor_id,action,target_product_id)
+  values(auth.uid(),'edit_product',new.id);
+ end if;
+ return new;
+end $;
+revoke all on function bia_admin_private.audit_catalog_change() from public,anon,authenticated;
+create trigger catalog_admin_audit after insert or update on public.catalog_products
+for each row execute function bia_admin_private.audit_catalog_change();
 commit;

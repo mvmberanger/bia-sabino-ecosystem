@@ -9,6 +9,7 @@ const {marketingAdmin,marketingPage}=require('./marketing-views');
 const {renderCatalogEditor}=require('./catalog-export');
 const {renderFinance}=require('./pro-finance-views');
 const {renderPricing}=require('./pro-pricing-views');
+const {referenceAdmin}=require('./pro-price-reference-views');
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const routes=new Set(['/login','/aluno','/admin','/mfa','/mfa/enroll','/mfa/verify','/logout','/academy','/pro','/pro/marketing','/pro/cardapio','/pro/financeiro','/pro/agenda','/pro/precificacao','/primeiro-acesso','/recuperar','/nova-senha']);
 const style='*{box-sizing:border-box}body{margin:0;background:#f8f2e9;color:#39251f;font:16px/1.5 system-ui;min-height:100vh;display:grid;place-items:center;padding:24px}main{width:min(100%,460px);background:#fffdf9;border:1px solid #e7d5bf;border-radius:22px;padding:32px;box-shadow:0 15px 55px #4a2b1610}h1{font:32px Georgia;margin:18px 0}small{letter-spacing:3px;color:#8b6330}label{display:block;margin-top:14px;font-weight:600}input,select,button{font:inherit;width:100%;padding:13px;border:1px solid #cfbaa2;border-radius:9px;margin-top:6px}button{background:#432b21;color:#fff;border:0;font-weight:700;cursor:pointer;margin-top:18px}a{color:#73501e}code{overflow-wrap:anywhere}nav{margin:18px 0}';
@@ -110,6 +111,13 @@ function createAuthRoutes({origin,auth,sessions,adminRead,adminAccess,academy,pr
    if(path==='/admin/catalogo')data.products=await academy.products(token);
   }catch{message=message?message+' Não foi possível atualizar a lista.':'Não foi possível confirmar a operação. Verifique os campos, a sessão e a instalação do SQL antes de repetir.';}
   renderAdmin(res,path,null,null,1,adminBody(path,data,message));return true;
+ }
+ if(path==='/admin/precos-referencia'){
+  if(!s.adminReady){redirect(res,'/mfa');return true;}
+  let rows=null,message='';
+  try{if(req.method==='POST'){await pro.saveReference(token,await form(req,65536));redirect(res,'/admin/precos-referencia?saved=1');return true;}if(new URL(req.url,'http://localhost').searchParams.get('saved')==='1')message='Referência salva.';}catch{message='Não foi possível salvar. Confira a data, os dados e a existência de referência com o mesmo nome, tipo e unidade.';}
+  try{rows=await pro.referenceList(token,true);}catch{message=message||'Não foi possível carregar referências.';}
+  renderAdmin(res,path,null,null,1,referenceAdmin(rows,message));return true;
  }
  if(path==='/admin/marketing'){
   if(!s.adminReady){redirect(res,'/mfa');return true;}

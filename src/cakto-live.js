@@ -1,9 +1,17 @@
 'use strict';
-const {verifySignature,normalize}=require('./cakto-test');
+const {verifySignature}=require('./cakto-test');
 const TARGET='https://gntgpottpdtyrrytpaon.supabase.co';
 const API='https://api.cakto.com.br/public_api/';
 const ID=/^[A-Za-z0-9_-]{1,120}$/;
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+function liveEvents(payload){
+ const event=payload?.event,accepted={purchase_approved:['paid'],refund:['refunded'],chargeback:['chargedback','prechargeback','MED']};
+ if(!Object.hasOwn(accepted,event))throw Error('Unsupported event');
+ const data=Array.isArray(payload.data)?payload.data:[payload.data];
+ if(!data.length||data.length>50)throw Error('Invalid order list');
+ return data.map(d=>{if(!accepted[event].includes(d?.status)||!['main','orderbump','upsell','downsell'].includes(d.offer_type)||!ID.test(d.id||'')||!ID.test(d.product?.id||'')||!ID.test(d.offer?.id||''))throw Error('Invalid order');
+ return {order_id:d.id,event,external_product_id:d.product.id,external_offer_id:d.offer.id,offer_type:d.offer_type};});
+}
 function verifiedOrder(d,job,now){
  if(!d||d.id!==job.order_id||d.product?.id!==job.external_product_id||d.offer_type!==job.offer_type||typeof d.status!=='string')throw Error('Order identity mismatch');
  if(d.offer?.id!=null&&d.offer.id!==job.external_offer_id)throw Error('Offer identity mismatch');
@@ -28,7 +36,7 @@ function createLiveDelivery(config,fetcher=fetch,now=()=>Date.now()){
   try{const chunks=[];let size=0;for await(const chunk of req){size+=chunk.length;if(size>262144){reply(res,413,'body_too_large');return;}chunks.push(chunk);}body=Buffer.concat(chunks);}catch{reply(res,400,'invalid_body');return;}
   if(!verifySignature(body,req.headers['x-cakto-timestamp'],req.headers['x-cakto-signature'],config.secret,Math.floor(now()/1000))){reply(res,401,'invalid_signature');return;}
   let events;
-  try{events=normalize(JSON.parse(body.toString('utf8')));if(events.some(e=>!['purchase_approved','refund','chargeback'].includes(e.event)||!ID.test(e.external_offer_id||'')))throw Error('Invalid event');}catch{reply(res,400,'unsupported_event');return;}
+  try{events=liveEvents(JSON.parse(body.toString('utf8')));}catch{reply(res,400,'unsupported_event');return;}
   try{const n=await db('cakto_live_enqueue',{p_events:events},5000);if(n!==events.length)throw Error('Queue not confirmed');reply(res,200,'queued');}catch{reply(res,503,'queue_unavailable');}
  }
  async function tick(){
@@ -55,4 +63,4 @@ function createLiveDelivery(config,fetcher=fetch,now=()=>Date.now()){
  }
  return {ready,handle,tick};
 }
-module.exports={createLiveDelivery,verifiedOrder};
+module.exports={createLiveDelivery,verifiedOrder,liveEvents};

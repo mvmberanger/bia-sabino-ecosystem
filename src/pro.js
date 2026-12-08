@@ -4,7 +4,6 @@ const {parseRecipe}=require('./official-recipes');
 const {parseOrder,parseCustomer,orderDemand}=require('./pro-orders');
 const {parseStock,availableStock}=require('./pro-stock');
 const {parseMaterial}=require('./marketing');
-const {parseMenu,parseItem}=require('./pro-menu');
 const TARGET='https://gntgpottpdtyrrytpaon.supabase.co';
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 function uuid(v){if(!UUID.test(v||''))throw Error('Invalid ID');return v;}
@@ -16,8 +15,6 @@ function createPro(config,fetcher=fetch){
  async function request(token,path,method='GET',data,prefer){if(typeof token!=='string'||!token)throw Error('Missing session');const headers={apikey:config.key,Authorization:'Bearer '+token,Accept:'application/json'};if(data!==undefined)headers['Content-Type']='application/json';if(prefer)headers.Prefer=prefer;const r=await fetcher(config.url+'/rest/v1/'+path,{method,headers,body:data===undefined?undefined:JSON.stringify(data),redirect:'error',signal:AbortSignal.timeout(10000)});if(!r.ok)throw Error('PRO request denied or unavailable');if(r.status===204)return null;return r.json();}
  async function marketingList(token,admin=false){if(admin&&await request(token,'rpc/admin_session_is_current','POST',{})!==true)throw Error('Admin session denied');const rows=await request(token,'marketing_materials?select=id,title,format,objective,occasion,headline,body,asset_url,published&order=occasion.asc,title.asc,id.asc&limit=500'+(admin?'':'&published=eq.true'));if(!Array.isArray(rows)||rows.length>=500)throw Error('Marketing library unavailable');return rows;}
  async function saveMaterial(token,f){if(await request(token,'rpc/admin_session_is_current','POST',{})!==true)throw Error('Admin session denied');const data=parseMaterial(f),id=f.get('id')||'';const rows=await request(token,'marketing_materials'+(id?'?id=eq.'+uuid(id):''),id?'PATCH':'POST',data,'return=representation');if(!Array.isArray(rows)||rows.length!==1)throw Error('Material not saved');return uuid(rows[0].id);}
- async function menuLoad(token,w){const [menus,items]=await Promise.all([list(token,'pro_menus',w,'slug.asc'),list(token,'pro_menu_items',w,'sort_order.asc,id.asc')]);if(menus.length>1)throw Error('Invalid menu');return {menu:menus[0]||null,items};}
- async function menuSave(token,w,f){const action=f.get('action');let path,method='POST',data,prefer='return=representation';if(action==='menu'){data=parseMenu(f);const rows=await list(token,'pro_menus',w,'slug.asc');if(rows.length){method='PATCH';path='pro_menus?workspace_id=eq.'+uuid(w);}else{path='pro_menus';data.workspace_id=uuid(w);}}else if(action==='item'){data=parseItem(f);const id=f.get('id');if(id){method='PATCH';path='pro_menu_items?workspace_id=eq.'+uuid(w)+'&id=eq.'+uuid(id);}else{path='pro_menu_items';data.workspace_id=uuid(w);}}else throw Error('Invalid menu action');const rows=await request(token,path,method,data,prefer);if(!Array.isArray(rows)||rows.length!==1)throw Error('Menu change unconfirmed');}
  async function workspace(token){return uuid(await request(token,'rpc/pro_ensure_workspace','POST',{}));}
  async function list(token,table,w,sort){const rows=await request(token,table+'?workspace_id=eq.'+uuid(w)+'&order='+sort+'&limit=1000');if(!Array.isArray(rows)||rows.length>=1000)throw Error('Data limit reached');return rows;}
  async function officialList(token,admin=false){if(admin&&await request(token,'rpc/admin_session_is_current','POST',{})!==true)throw Error('Admin session denied');const rows=await request(token,'official_recipes?select=id,name,yield_qty,preparation,lesson_id,items,published&order=name.asc,id.asc&limit=500'+(admin?'':'&published=eq.true'));if(!Array.isArray(rows)||rows.length>=500)throw Error('Recipe library unavailable');return rows;}
@@ -43,6 +40,6 @@ function createPro(config,fetcher=fetch){
   else throw Error('Invalid action');
   const rows=await request(token,table+suffix,method,data,(a==='line'||a==='settings'?'resolution=merge-duplicates,':'')+'return=representation');if(!Array.isArray(rows)||rows.length!==1)throw Error('Change not confirmed');
  }
- return {workspace,load,mutate,officialList,saveOfficial,marketingList,saveMaterial,menuLoad,menuSave};
+ return {workspace,load,mutate,officialList,saveOfficial,marketingList,saveMaterial};
 }
 module.exports={createPro};

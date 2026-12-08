@@ -8,8 +8,9 @@ const {salesBody}=require('./cakto-reconcile-views');
 const {marketingAdmin,marketingPage}=require('./marketing-views');
 const {renderCatalogEditor}=require('./catalog-export');
 const {renderFinance}=require('./pro-finance-views');
+const {renderPricing}=require('./pro-pricing-views');
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const routes=new Set(['/login','/aluno','/admin','/mfa','/mfa/enroll','/mfa/verify','/logout','/academy','/pro','/pro/marketing','/pro/cardapio','/pro/financeiro','/pro/agenda','/primeiro-acesso','/recuperar','/nova-senha']);
+const routes=new Set(['/login','/aluno','/admin','/mfa','/mfa/enroll','/mfa/verify','/logout','/academy','/pro','/pro/marketing','/pro/cardapio','/pro/financeiro','/pro/agenda','/pro/precificacao','/primeiro-acesso','/recuperar','/nova-senha']);
 const style='*{box-sizing:border-box}body{margin:0;background:#f8f2e9;color:#39251f;font:16px/1.5 system-ui;min-height:100vh;display:grid;place-items:center;padding:24px}main{width:min(100%,460px);background:#fffdf9;border:1px solid #e7d5bf;border-radius:22px;padding:32px;box-shadow:0 15px 55px #4a2b1610}h1{font:32px Georgia;margin:18px 0}small{letter-spacing:3px;color:#8b6330}label{display:block;margin-top:14px;font-weight:600}input,select,button{font:inherit;width:100%;padding:13px;border:1px solid #cfbaa2;border-radius:9px;margin-top:6px}button{background:#432b21;color:#fff;border:0;font-weight:700;cursor:pointer;margin-top:18px}a{color:#73501e}code{overflow-wrap:anywhere}nav{margin:18px 0}';
 function page(res,status,title,body){res.writeHead(status,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store','Content-Security-Policy':"default-src 'none'; style-src 'unsafe-inline'; img-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'",'X-Content-Type-Options':'nosniff','Referrer-Policy':'same-origin'});res.end('<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'+esc(title)+' | Bia Sabino</title><style>'+style+'</style><main><small>BIA SABINO · ACADEMY</small><h1>'+esc(title)+'</h1>'+body+'</main></html>');}
 function redirect(res,to,cookie){res.writeHead(303,{Location:to,'Cache-Control':'no-store',...(cookie?{'Set-Cookie':cookie}:{})});res.end();}
@@ -50,6 +51,17 @@ function createAuthRoutes({origin,auth,sessions,adminRead,adminAccess,academy,pr
    if(!message&&params.get('saved')==='1')message='Registro confirmado.';
   }catch{status=503;message=message||'Não foi possível carregar os registros.';}
   renderFinance(res,data,mode,message,status);return true;
+ }
+ if(path==='/pro/precificacao'){
+  if(s.admin&&!s.adminReady){redirect(res,'/mfa');return true;}
+  if(!(await auth.activeProducts(token)).includes('confeitaria-pro')){page(res,403,'Acesso restrito','<p>Precificação avançada é exclusiva do Confeitaria PRO.</p><a href="/aluno">Meus produtos</a>');return true;}
+  let data=null,message='',status=200;
+  try{const w=await pro.workspace(token);
+   if(req.method==='POST'){try{await pro.pricingSave(token,w,await form(req,65536));redirect(res,'/pro/precificacao?saved=1');return true;}catch{message='Não foi possível registrar a cotação. Confira campos, data e confirmação.';status=400;}}
+   const q=new URL(req.url,'http://localhost').searchParams;data=await pro.pricingLoad(token,w,q);
+   if(!message&&q.get('saved')==='1')message='Registro confirmado.';
+  }catch{status=503;message=message||'Não foi possível carregar os custos.';}
+  renderPricing(res,data,message,status);return true;
  }
  if(path==='/pro/cardapio'){
   if(s.admin&&!s.adminReady){redirect(res,'/mfa');return true;}

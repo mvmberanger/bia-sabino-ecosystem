@@ -10,8 +10,8 @@ const hidden=(n,v)=>'<input type="hidden" name="'+n+'" value="'+esc(v)+'">';
 const check=(n,checked,label)=>'<label class="check"><input type="checkbox" name="'+n+'" value="yes" '+(checked?'checked':'')+'> '+label+'</label>';
 const form=(action,body,label)=>'<form method="post" action="/pro/cardapio">'+hidden('action',action)+body+'<button>'+label+'</button></form>';
 function frame(res,title,body,{status=200,owner=false,accent='#432b21'}={}){
- res.writeHead(status,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store','Content-Security-Policy':"default-src 'none'; style-src 'unsafe-inline'; img-src https: 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'",'Referrer-Policy':'no-referrer','X-Content-Type-Options':'nosniff','X-Robots-Tag':'noindex, nofollow'});
- res.end('<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'+esc(title)+'</title><style>'+css+'header{background:'+accent+'}</style></head><body>'+(owner?'<header>Bia Sabino · <a href="/pro">Voltar ao PRO</a></header>':'')+'<main>'+body+'</main></body></html>');
+ res.writeHead(status,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store','Content-Security-Policy':"default-src 'none'; style-src 'unsafe-inline'; img-src https: 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'",'Referrer-Policy':owner?'same-origin':'no-referrer','X-Content-Type-Options':'nosniff','X-Robots-Tag':'noindex, nofollow'});
+ res.end('<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'+esc(title)+'</title><style>'+css+'main>.panel:first-child{border-top:8px solid '+accent+'}</style></head><body>'+(owner?'<header>Bia Sabino · <a href="/pro">Voltar ao PRO</a></header>':'')+'<main>'+body+'</main></body></html>');
 }
 function image(url,cls=''){const u=safeAsset(url);return u?'<img class="'+cls+'" src="'+esc(u)+'" alt="" loading="lazy" referrerpolicy="no-referrer">':'';}
 function catalog(m,preview=false){

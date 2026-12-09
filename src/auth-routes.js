@@ -18,7 +18,6 @@ function page(res,status,title,body){res.writeHead(status,{'Content-Type':'text/
 function redirect(res,to,cookie){res.writeHead(303,{Location:to,'Cache-Control':'no-store',...(cookie?{'Set-Cookie':cookie}:{})});res.end();}
 function login(res,status=200,msg='',enabled=false){page(res,status,'Bem-vinda à sua cozinha',esc(msg)+'<p>Entre com o e-mail e a senha da sua conta.</p><form method="post" action="/login"><label>E-mail<input type="email" name="email" autocomplete="username" required maxlength="254"></label><label>Senha<input type="password" name="password" autocomplete="current-password" required maxlength="1024"></label><button>Entrar</button></form>'+(enabled?'<nav><a href="/primeiro-acesso">Primeiro acesso</a> · <a href="/recuperar">Esqueci minha senha</a></nav>':'')+'<nav><a href="/">Voltar ao início</a></nav>');}
 const logout='<form method="post" action="/logout"><button>Sair</button></form>';
-function verifyForm(id){return '<form method="post" action="/mfa/verify"><input type="hidden" name="factor" value="'+esc(id)+'"><label>Código de 6 dígitos<input name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required></label><button>Confirmar código</button></form>';}
 async function form(req,max=8192){if(!/^application\/x-www-form-urlencoded(?:;|$)/i.test(req.headers['content-type']||''))throw Error('invalid form');let total=0;const chunks=[];for await(const chunk of req){total+=chunk.length;if(total>max)throw Error('form too large');chunks.push(chunk);}return new URLSearchParams(Buffer.concat(chunks).toString('utf8'));}
 function createAuthRoutes({origin,auth,sessions,adminRead,adminAccess,academy,pro,reconciliation,recovery}){return async(req,res,path)=>{if(!routes.has(path)&&!adminPaths.has(path))return false;try{
  if(!auth||!origin||!sessions){page(res,503,'Acesso em preparação','A integração ainda não está configurada.');return true;}
@@ -46,7 +45,7 @@ function createAuthRoutes({origin,auth,sessions,adminRead,adminAccess,academy,pr
  res.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store','Content-Security-Policy':"default-src 'none'; style-src 'unsafe-inline'; img-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'",'Referrer-Policy':'same-origin','X-Content-Type-Options':'nosniff','X-Robots-Tag':'noindex, nofollow'});
  res.end('<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Meus acessos | Bia Sabino</title><style>*{box-sizing:border-box}body{margin:0}.panel,.card{padding:20px;margin:14px 0;border:1px solid #ded8cc}.button,button{display:inline-block;text-decoration:none;padding:10px 15px;font:inherit;cursor:pointer}'+shellCSS+'</style></head><body>'+appShell('/aluno','Meus acessos',studentBody,{mode:active.includes('confeitaria-pro')?'studentPro':'academy'})+'</body></html>');return true;}
  if(path==='/pro/financeiro'||path==='/pro/agenda'){
-  if(s.admin&&!s.adminReady){redirect(res,'/mfa');return true;}
+  if(s.admin&&!s.adminReady){redirect(res,'/login');return true;}
   if(!(await auth.activeProducts(token)).includes('confeitaria-pro')){page(res,403,'Acesso restrito','<p>Agenda e financeiro são exclusivos do Confeitaria PRO.</p><a href="/aluno">Meus produtos</a>');return true;}
   const mode=path==='/pro/agenda'?'agenda':'financeiro';let data=null,message='',status=200;
   try{const w=await pro.workspace(token);
@@ -57,7 +56,7 @@ function createAuthRoutes({origin,auth,sessions,adminRead,adminAccess,academy,pr
   renderFinance(res,data,mode,message,status);return true;
  }
  if(path==='/pro/precificacao'){
-  if(s.admin&&!s.adminReady){redirect(res,'/mfa');return true;}
+  if(s.admin&&!s.adminReady){redirect(res,'/login');return true;}
   if(!(await auth.activeProducts(token)).includes('confeitaria-pro')){page(res,403,'Acesso restrito','<p>Precificação avançada é exclusiva do Confeitaria PRO.</p><a href="/aluno">Meus produtos</a>');return true;}
   let data=null,message='',status=200;
   try{const w=await pro.workspace(token);
@@ -68,13 +67,13 @@ function createAuthRoutes({origin,auth,sessions,adminRead,adminAccess,academy,pr
   renderPricing(res,data,message,status);return true;
  }
  if(path==='/pro/cardapio'){
-  if(s.admin&&!s.adminReady){redirect(res,'/mfa');return true;}
+  if(s.admin&&!s.adminReady){redirect(res,'/login');return true;}
   if(!(await auth.activeProducts(token)).includes('confeitaria-pro')){page(res,403,'Acesso restrito','<p>O editor de cardápios é exclusivo do Confeitaria PRO.</p><a href="/aluno">Meus produtos</a>');return true;}
   if(req.method!=='GET'){page(res,405,'Método não permitido','');return true;}
   renderCatalogEditor(res);return true;
  }
  if(path==='/pro/marketing'){
-  if(s.admin&&!s.adminReady){redirect(res,'/mfa');return true;}
+  if(s.admin&&!s.adminReady){redirect(res,'/login');return true;}
   if(!(await auth.activeProducts(token)).includes('confeitaria-pro')){page(res,403,'Acesso restrito','<p>Marketing PRO é exclusivo do plano Confeitaria PRO.</p><a href="/aluno">Meus produtos</a>');return true;}
   if(req.method!=='GET'){page(res,405,'Método não permitido','');return true;}
   const params=new URL(req.url,'http://localhost').searchParams,q={};for(const k of ['format','objective','occasion','id'])q[k]=(params.get(k)||'').slice(0,120);
@@ -82,7 +81,7 @@ function createAuthRoutes({origin,auth,sessions,adminRead,adminAccess,academy,pr
   marketingPage(res,rows,q,rows===null?503:200);return true;
  }
  if(path==='/pro'){
-  if(s.admin&&!s.adminReady){redirect(res,'/mfa');return true;}
+  if(s.admin&&!s.adminReady){redirect(res,'/login');return true;}
   const active=await auth.activeProducts(token);
   if(!active.includes('confeitaria-pro')){renderPro(res,null,'Seu acesso ao Confeitaria PRO não está ativo.',403);return true;}
   let data=null,message='',status=200,tab=proTab(new URL(req.url,'http://localhost').searchParams.get('tab'));
@@ -94,7 +93,7 @@ function createAuthRoutes({origin,auth,sessions,adminRead,adminAccess,academy,pr
   renderPro(res,data,message,status,tab);return true;
  }
  if(path==='/academy'){
-  if(s.admin&&!s.adminReady){redirect(res,'/mfa');return true;}
+  if(s.admin&&!s.adminReady){redirect(res,'/login');return true;}
   let rows=null,completed=[],message='';
   try{if(req.method==='POST'){const f=await form(req);await academy.complete(token,f);message='Aula marcada como concluída.';}rows=await academy.list(token);completed=await academy.progress(token);}catch{message=message||'Não foi possível confirmar a operação. Verifique seu acesso e tente novamente.';}
   let official=[];try{official=await pro.officialList(token);}catch{}
@@ -102,7 +101,7 @@ function createAuthRoutes({origin,auth,sessions,adminRead,adminAccess,academy,pr
  }
  if(!s.admin){page(res,403,'Acesso restrito','Esta área é exclusiva da administração.'+logout);return true;}
  if(['/admin/academy','/admin/catalogo','/admin/alunos/novo'].includes(path)){
-  if(!s.adminReady){redirect(res,'/mfa');return true;}
+  if(!s.adminReady){redirect(res,'/login');return true;}
   let data={},message='';
   try{
    if(req.method==='POST'){const f=await form(req);
@@ -116,28 +115,28 @@ function createAuthRoutes({origin,auth,sessions,adminRead,adminAccess,academy,pr
   renderAdmin(res,path,null,null,1,adminBody(path,data,message));return true;
  }
  if(path==='/admin/precos-referencia'){
-  if(!s.adminReady){redirect(res,'/mfa');return true;}
+  if(!s.adminReady){redirect(res,'/login');return true;}
   let rows=null,message='';
   try{if(req.method==='POST'){await pro.saveReference(token,await form(req,65536));redirect(res,'/admin/precos-referencia?saved=1');return true;}if(new URL(req.url,'http://localhost').searchParams.get('saved')==='1')message='Referência salva.';}catch{message='Não foi possível salvar. Confira a data, os dados e a existência de referência com o mesmo nome, tipo e unidade.';}
   try{rows=await pro.referenceList(token,true);}catch{message=message||'Não foi possível carregar referências.';}
   renderAdmin(res,path,null,null,1,referenceAdmin(rows,message));return true;
  }
  if(path==='/admin/marketing'){
-  if(!s.adminReady){redirect(res,'/mfa');return true;}
+  if(!s.adminReady){redirect(res,'/login');return true;}
   let rows=null,message='';
   try{if(req.method==='POST'){await pro.saveMaterial(token,await form(req,65536));redirect(res,'/admin/marketing?saved=1');return true;}if(new URL(req.url,'http://localhost').searchParams.get('saved')==='1')message='Material salvo.';}catch{message='Não foi possível salvar. Confira os campos e o link do material.';}
   try{rows=await pro.marketingList(token,true);}catch{message=message||'Não foi possível carregar a biblioteca.';}
   renderAdmin(res,path,null,null,1,marketingAdmin(rows,message));return true;
  }
  if(path==='/admin/receitas'){
-  if(!s.adminReady){redirect(res,'/mfa');return true;}
+  if(!s.adminReady){redirect(res,'/login');return true;}
   let data={},message='';
   try{if(req.method==='POST'){await pro.saveOfficial(token,await form(req,65536));redirect(res,'/admin/receitas?saved=1');return true;}if(new URL(req.url,'http://localhost').searchParams.get('saved')==='1')message='Receita salva.';}catch{message='Não foi possível salvar. Confira o formato dos ingredientes, rendimento e sessão.';}
   try{data.rows=await pro.officialList(token,true);data.lessons=await academy.list(token,true);}catch{message=message||'Não foi possível carregar o catálogo.';}
   renderAdmin(res,path,null,null,1,officialAdmin(data,message));return true;
  }
  if(path==='/admin/vendas'){
-  if(!s.adminReady){redirect(res,'/mfa');return true;}
+  if(!s.adminReady){redirect(res,'/login');return true;}
   let data={ready:!!reconciliation?.ready},message='';
   try{if(req.method==='POST'){const f=await form(req);if(f.get('inspect_offers')==='yes'){data.offers=await reconciliation.inspectOffers(token);message='Consulta de ofertas concluída. Nenhuma regra de entrega foi alterada.';}else if(f.has('mapping_action')){await reconciliation.save(token,f);message='Vínculo atualizado. Nenhum acesso foi alterado.';}else{data.order=await reconciliation.lookup(token,f.get('order_id'));message='Consulta concluída. Nenhuma entrega foi executada.';}}
   }catch{message='Não foi possível confirmar a operação. Verifique a sessão, os identificadores e as credenciais antes de repetir.';}
@@ -147,7 +146,7 @@ function createAuthRoutes({origin,auth,sessions,adminRead,adminAccess,academy,pr
   renderAdmin(res,path,null,null,1,salesBody(data,message));return true;
  }
  if(path==='/admin/permissoes'){
-  if(!s.adminReady){redirect(res,'/mfa');return true;}
+  if(!s.adminReady){redirect(res,'/login');return true;}
   if(req.method==='GET'){renderAdmin(res,path,null);return true;}
   let snapshot=null,purchases=null,message='';
   try{
@@ -159,10 +158,8 @@ function createAuthRoutes({origin,auth,sessions,adminRead,adminAccess,academy,pr
   }catch{message=message?message+' Não foi possível recarregar a consulta.':'Não foi possível confirmar a operação. Verifique a conta, a sessão, a validade informada e a instalação do SQL; consulte novamente antes de repetir.';}
   renderAdmin(res,path,null,{snapshot,message,purchases});return true;
  }
- if(adminPaths.has(path)&&req.method==='GET'){if(!s.adminReady){redirect(res,'/mfa');return true;}if(path==='/admin/alunos'||path==='/admin/auditoria'||path==='/admin/integracoes'){let detail=null;const raw=new URL(req.url,'http://localhost').searchParams.get('page')||'1';const n=/^[1-9][0-9]{0,4}$/.test(raw)&&Number(raw)<=10000?Number(raw):1;try{detail=path==='/admin/alunos'?await adminRead.accounts(token,n):path==='/admin/auditoria'?await adminRead.audit(token):await adminRead.caktoEvents(token);}catch{}renderAdmin(res,path,null,detail,n);return true;}let products=null;try{products=await auth.catalog(token);}catch{}renderAdmin(res,path,products);return true;}
- if(path==='/mfa'&&req.method==='GET'){if(s.adminReady){redirect(res,'/admin');return true;}page(res,200,'Proteja seu acesso',s.factors.length?'<p>Informe o código do seu aplicativo autenticador.</p>'+s.factors.map(f=>verifyForm(f.id)).join(''):'<p>Configure um aplicativo autenticador TOTP antes de acessar o ADMIN.</p><form method="post" action="/mfa/enroll"><button>Configurar autenticação em dois fatores</button></form>');return true;}
- if(path==='/mfa/enroll'&&req.method==='POST'&&!s.factors.length){const f=await auth.enroll(token);if(!f.id||!f.totp?.secret)throw Error('factor unavailable');page(res,200,'Configure o autenticador','<p>Adicione uma conta baseada em tempo (TOTP) e digite esta chave no seu aplicativo autenticador. Não compartilhe a chave.</p><code>'+esc(f.totp.secret)+'</code>'+verifyForm(f.id));return true;}
- if(path==='/mfa/verify'&&req.method==='POST'){const f=await form(req);const pair=await auth.verify(token,f.get('factor'),f.get('code'));const upgraded=await sessions.upgrade(current,pair);if(!upgraded)throw Error('MFA not verified');redirect(res,'/admin',upgraded.cookie);return true;}
+ if(adminPaths.has(path)&&req.method==='GET'){if(!s.adminReady){redirect(res,'/login');return true;}if(path==='/admin/alunos'||path==='/admin/auditoria'||path==='/admin/integracoes'){let detail=null;const raw=new URL(req.url,'http://localhost').searchParams.get('page')||'1';const n=/^[1-9][0-9]{0,4}$/.test(raw)&&Number(raw)<=10000?Number(raw):1;try{detail=path==='/admin/alunos'?await adminRead.accounts(token,n):path==='/admin/auditoria'?await adminRead.audit(token):await adminRead.caktoEvents(token);}catch{}renderAdmin(res,path,null,detail,n);return true;}let products=null;try{products=await auth.catalog(token);}catch{}renderAdmin(res,path,products);return true;}
+ if(['/mfa','/mfa/enroll','/mfa/verify'].includes(path)){redirect(res,s.admin&&s.adminReady?'/admin':s.admin?'/login':'/aluno');return true;}
  page(res,405,'Método não permitido','');return true;
  }catch{page(res,503,'Não foi possível continuar','<p>Confira a configuração ou tente novamente.</p><a href="/login">Voltar ao login</a>');return true;}};}
 module.exports={createAuthRoutes,routes};

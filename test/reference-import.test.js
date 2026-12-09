@@ -1,0 +1,6 @@
+const test=require('node:test'),assert=require('node:assert/strict');
+const {prepare,renderSql}=require('../scripts/prepare-reference-prices');
+const row={name:'Farinha de trigo',kind:'ingredient',unit:'g',region:'Campinas/SP',source:'Fornecedor A',source_url:'https://example.com/item',observed_on:'2026-12-09',pack_qty:'1000',pack_price:'5,99',published:true};
+test('batch input always becomes draft with normalized package and exact decimal price',()=>{const r=prepare([row],'2026-12-09');assert.equal(r[0].published,false);assert.equal(r[0].pack_price,'5.9900');assert.equal(r[0].pack_qty,'1000.000');});
+test('batch rejects duplicate keys, future dates, bad units and invalid references',()=>{for(const rows of [[row,{...row,name:' FARINHA DE TRIGO '}],[{...row,observed_on:'2026-12-10'}],[{...row,unit:'kg'}],[{...row,source_url:'javascript:alert(1)'}],[{...row,source:''}],[{...row,pack_price:-1}]])assert.throws(()=>prepare(rows,'2026-12-09'));});
+test('SQL draft insert preserves existing references and escapes untrusted strings',()=>{const r=prepare([{...row,source:"Loja d'Água; --"}],'2026-12-09');const s=renderSql(r);assert.match(s,/Loja d''Água; --/);assert.match(s,/on conflict do nothing/i);assert.match(s,/,false\)/);assert.doesNotMatch(s,/update public\.pro_ingredients/i);assert.match(s,/^--/);});

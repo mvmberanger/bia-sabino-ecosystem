@@ -14,8 +14,9 @@ function createAuth(config,fetcher=fetch){
  async function session(token){const c=claims(token);if(!c)return null;const r=await request('/auth/v1/user',token);if([401,403].includes(r.status))return null;if(!r.ok)throw Error('Auth unavailable');const user=await r.json();if(user.id!==c.sub||!user.email_confirmed_at)return null;
  // Claims are used only after Auth has validated this same token. The role lookup uses RLS.
  const rows=await json('/rest/v1/platform_admins?select=user_id&user_id=eq.'+user.id,token);if(!Array.isArray(rows))throw Error('Invalid role response');const admin=rows.some(x=>x.user_id===user.id);
- const factors=Array.isArray(user.factors)?user.factors.filter(f=>UUID.test(f.id)&&f.factor_type==='totp'&&f.status==='verified'):[];
- return {id:user.id,admin,factors,adminReady:admin&&c.aal==='aal2'&&factors.length>0};}
+ // Server-side SQL gate verifies active administrator membership and session age.
+ const adminReady=admin&&await json('/rest/v1/rpc/admin_session_is_current',token,{})===true;
+ return {id:user.id,admin,adminReady};}
  function acceptedToken(data){if(!claims(data?.access_token)||typeof data.refresh_token!=='string'||!data.refresh_token)throw Error('Invalid session response');return {access_token:data.access_token,refresh_token:data.refresh_token};}
  async function login(email,password){if(typeof email!=='string'||email.length>254||!email.includes('@')||typeof password!=='string'||!password||password.length>1024)throw Error('Invalid credentials');return acceptedToken(await json('/auth/v1/token?grant_type=password',null,{email,password}));}
  async function refresh(refresh_token){const r=await request('/auth/v1/token?grant_type=refresh_token',null,{refresh_token});if([400,401,403].includes(r.status))return null;if(!r.ok)throw Error('Refresh unavailable');return acceptedToken(await r.json());}

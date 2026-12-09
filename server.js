@@ -13,6 +13,8 @@ const {createReconciliation}=require('./src/cakto-reconcile');
 const {createCaktoTest}=require('./src/cakto-test');
 const {createLiveDelivery}=require('./src/cakto-live');
 const {offerPage}=require('./src/sales-preview');
+const {createSalesV1}=require('./src/sales-v1');
+const handleSalesV1=createSalesV1(path.join(__dirname,'public','sales-v1'));
 const caktoTest=createCaktoTest({url:process.env.SUPABASE_URL,key:process.env.SUPABASE_SECRET_KEY,secret:process.env.CAKTO_WEBHOOK_SECRET});
 const liveDelivery=createLiveDelivery({enabled:process.env.CAKTO_LIVE_ENABLED==='true'&&process.env.AUTH_RECOVERY_ENABLED==='true',url:process.env.SUPABASE_URL,key:process.env.SUPABASE_SECRET_KEY,secret:process.env.CAKTO_LIVE_WEBHOOK_SECRET,clientId:process.env.CAKTO_CLIENT_ID,clientSecret:process.env.CAKTO_CLIENT_SECRET});
 const origin=process.env.APP_ORIGIN;
@@ -33,6 +35,7 @@ const handleAuth=createAuthRoutes({origin,auth,sessions,adminRead,adminAccess,ac
 const files = new Map([['/',['index.html','text/html; charset=utf-8']],['/index.html',['index.html','text/html; charset=utf-8']],['/assets/logo.webp',['assets/logo.webp','image/webp']],['/assets/bia.webp',['assets/bia.webp','image/webp']],['/assets/marketing-editor.js',['assets/marketing-editor.js','text/javascript; charset=utf-8']],['/assets/catalog-export.js',['assets/catalog-export.js','text/javascript; charset=utf-8']],['/favicon.ico',['assets/logo.webp','image/webp']]]);
 const server = http.createServer(async(req,res)=>{
  const url = new URL(req.url,'http://localhost');
+ if(handleSalesV1(req,res,url.pathname))return;
  if(url.pathname==='/oferta'){offerPage(req,res,liveDelivery.ready&&process.env.SALES_CHECKOUT_ENABLED==='true');return;}
  if(url.pathname==='/webhooks/cakto/live'){await liveDelivery.handle(req,res);return;}
  if(url.pathname==='/webhooks/cakto'){await caktoTest(req,res);return;}

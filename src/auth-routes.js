@@ -99,6 +99,7 @@ function createAuthRoutes({origin,auth,sessions,adminRead,adminAccess,academy,pr
   let official=[];try{official=await pro.officialList(token);}catch{}
   studentPage(res,rows,completed,message,new URL(req.url,'http://localhost').searchParams.get('lesson')||'',official);return true;
  }
+ if(['/mfa','/mfa/enroll','/mfa/verify'].includes(path)){redirect(res,s.admin&&s.adminReady?'/admin':s.admin?'/login':'/aluno');return true;}
  if(!s.admin){page(res,403,'Acesso restrito','Esta área é exclusiva da administração.'+logout);return true;}
  if(['/admin/academy','/admin/catalogo','/admin/alunos/novo'].includes(path)){
   if(!s.adminReady){redirect(res,'/login');return true;}
@@ -159,7 +160,6 @@ function createAuthRoutes({origin,auth,sessions,adminRead,adminAccess,academy,pr
   renderAdmin(res,path,null,{snapshot,message,purchases});return true;
  }
  if(adminPaths.has(path)&&req.method==='GET'){if(!s.adminReady){redirect(res,'/login');return true;}if(path==='/admin/alunos'||path==='/admin/auditoria'||path==='/admin/integracoes'){let detail=null;const raw=new URL(req.url,'http://localhost').searchParams.get('page')||'1';const n=/^[1-9][0-9]{0,4}$/.test(raw)&&Number(raw)<=10000?Number(raw):1;try{detail=path==='/admin/alunos'?await adminRead.accounts(token,n):path==='/admin/auditoria'?await adminRead.audit(token):await adminRead.caktoEvents(token);}catch{}renderAdmin(res,path,null,detail,n);return true;}let products=null;try{products=await auth.catalog(token);}catch{}renderAdmin(res,path,products);return true;}
- if(['/mfa','/mfa/enroll','/mfa/verify'].includes(path)){redirect(res,s.admin&&s.adminReady?'/admin':s.admin?'/login':'/aluno');return true;}
  page(res,405,'Método não permitido','');return true;
  }catch{page(res,503,'Não foi possível continuar','<p>Confira a configuração ou tente novamente.</p><a href="/login">Voltar ao login</a>');return true;}};}
 module.exports={createAuthRoutes,routes};

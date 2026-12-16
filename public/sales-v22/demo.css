@@ -95,3 +95,5 @@ html {scroll-padding-bottom:85px}
  .hero h1 {font-size:clamp(34px,9vw,44px)}
  .hero .note {font-size:12px}
 }
+
+.sticky[hidden] {display:none}

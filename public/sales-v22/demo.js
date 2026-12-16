@@ -99,3 +99,16 @@ modules.forEach(([label, path], index) => {
   byId('modules').append(button);
 });
 renderModule(0);
+
+const heroAction = document.querySelector('.hero .btn');
+const stickyAction = document.querySelector('.sticky');
+
+function syncStickyAction() {
+  const hide = heroAction.getBoundingClientRect().bottom > 0;
+  if (stickyAction.hidden !== hide) stickyAction.hidden = hide;
+}
+
+window.addEventListener('scroll', syncStickyAction, {passive: true});
+window.addEventListener('resize', syncStickyAction);
+window.addEventListener('pageshow', syncStickyAction);
+syncStickyAction();

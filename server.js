@@ -14,7 +14,9 @@ const {createCaktoTest}=require('./src/cakto-test');
 const {createLiveDelivery}=require('./src/cakto-live');
 const {offerPage}=require('./src/sales-preview');
 const {createSalesV1}=require('./src/sales-v1');
+const {createSalesV22}=require('./src/sales-v22');
 const {createSalesV2}=require('./src/sales-v2');
+const handleSalesV22=createSalesV22(path.join(__dirname,'public','sales-v22'));
 const handleSalesV2=createSalesV2(path.join(__dirname,'public','sales-v2'));
 const handleSalesV1=createSalesV1(path.join(__dirname,'public','sales-v1'));
 const caktoTest=createCaktoTest({url:process.env.SUPABASE_URL,key:process.env.SUPABASE_SECRET_KEY,secret:process.env.CAKTO_WEBHOOK_SECRET});
@@ -38,6 +40,7 @@ const files = new Map([['/',['index.html','text/html; charset=utf-8']],['/index.
 const server = http.createServer(async(req,res)=>{
  const url = new URL(req.url,'http://localhost');
  if(handleSalesV1(req,res,url.pathname))return;
+ if(handleSalesV22(req,res,url.pathname,liveDelivery.ready&&process.env.SALES_CHECKOUT_ENABLED==='true'))return;
  if(handleSalesV2(req,res,url.pathname,liveDelivery.ready&&process.env.SALES_CHECKOUT_ENABLED==='true'))return;
  if(url.pathname==='/oferta'){offerPage(req,res,liveDelivery.ready&&process.env.SALES_CHECKOUT_ENABLED==='true');return;}
  if(url.pathname==='/webhooks/cakto/live'){await liveDelivery.handle(req,res);return;}
